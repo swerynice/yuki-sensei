@@ -21,7 +21,8 @@ export class LiveTutor {
       responseModalities: [Modality.AUDIO],
       systemInstruction: buildPrompt(this.mode, this.profile),
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice || 'Kore' } } },
-      inputAudioTranscription: {},
+      // The student only speaks German, English or Japanese – stops the recogniser from "hearing" Hindi etc.
+      inputAudioTranscription: { languageCodes: ['de-DE', 'en-US', 'ja-JP'] },
       outputAudioTranscription: {},
       tools: [{ functionDeclarations: toolDeclarations }],
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800, prefixPaddingMs: 200 } },
@@ -60,8 +61,9 @@ export class LiveTutor {
   async connect(isResume) {
     // A resumed session reuses the client (resuming doesn't consume the one-time token); a fresh one needs new auth.
     if (!this.ai || !isResume || !this.handle) {
-      const { apiKey, ephemeral } = await this.getAuth();
-      this.ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: ephemeral ? 'v1alpha' : 'v1beta' } });
+      // v1alpha for both own keys and one-time tokens (the live model answers 404 on v1beta).
+      const { apiKey } = await this.getAuth();
+      this.ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1alpha' } });
     }
     this.session = await this.ai.live.connect({
       model: GEMINI_MODEL,

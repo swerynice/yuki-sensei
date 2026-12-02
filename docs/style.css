@@ -28,6 +28,10 @@ dialog h2 { margin-top: 0; }
 .shared-info { background: var(--ok-soft); color: var(--ok); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin: 0 0 12px; }
 form label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
 form label.check input { margin-top: 3px; }
+fieldset.keychoice { border: 1px solid #e6e1d8; border-radius: 10px; padding: 8px 12px 2px; margin: 0 0 12px; }
+fieldset.keychoice legend { font-weight: 600; padding: 0 4px; }
+fieldset.keychoice label.check { margin-bottom: 8px; }
+label.check.disabled { opacity: .5; }
 .howto { font-size: 14px; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
 .howto summary { cursor: pointer; font-weight: 600; }
 .stats { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 4px; }

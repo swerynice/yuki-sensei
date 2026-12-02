@@ -44,13 +44,14 @@ export function buildRecap(r) {
 </div>
 ${r.summary ? `<p class="box">🗣️ <b>Yuki sagt:</b> ${esc(r.summary)}</p>` : ''}
 ${mistakes.length ? `<h2>⚠️ Daran hapert's noch</h2><table class="bad">${mistakes.map((m) => `<tr><td class="jp">${esc(m.target_romaji)}${m.user_said ? `<div class="said">du: „${esc(m.user_said)}“</div>` : ''}</td><td>${esc(m.english)}${m.tip ? `<div class="said">💡 ${esc(m.tip)}</div>` : ''}</td></tr>`).join('')}</table>` : ''}
-${r.phrases?.length ? `<h2>📌 Deine Phrasen</h2>${rows(r.phrases)}` : ''}
+${r.phrases?.length ? `<h2>${esc(r.phrasesTitle || '📌 Deine Phrasen')}</h2>${rows(r.phrases)}` : ''}
 ${r.corrects?.length ? `<h2>✅ Sitzt jetzt</h2><p>${r.corrects.map(esc).join(' · ')}</p>` : ''}
 ${r.grammar ? `<h2>💡 Merksatz</h2><p class="box">${esc(r.grammar)}</p>` : ''}
 ${quiz.length ? `<h2 class="page">🧠 Selbsttest (laut sagen!)</h2>
 <p class="muted">Sag die Antwort laut auf Japanisch, bevor du nachschaust.</p>
 <ol>${quiz.map(([, en]) => `<li>${esc(en)}</li>`).join('')}</ol>
 <details><summary>Lösungen anzeigen</summary><div class="page"><h2>Lösungen</h2><ol>${quiz.map(([jp]) => `<li><b>${esc(jp)}</b></li>`).join('')}</ol></div></details>` : ''}
+${r.nextUp ? `<h2>➡️ Als Nächstes</h2><p class="box">${esc(r.nextUp)}</p>` : ''}
 <p class="muted">Nächstes Mal: zuerst 🔁 Wiederholen. Diese Phrasen kommen nach 1 → 3 → 7 → 14 → 30 Tagen wieder.</p>
 </body></html>`;
 }

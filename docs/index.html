@@ -34,8 +34,15 @@
       <label>Dein Name<input id="setName" maxlength="40"></label>
       <label>Woher kommst du?<input id="setOrigin" maxlength="40" placeholder="z. B. Deutschland"></label>
       <label>Stimme von Yuki <span class="muted">(Kore = die bisherige Stimme)</span><select id="setVoice"></select></label>
-      <p id="sharedInfo" class="shared-info" hidden></p>
-      <label>Eigener Gemini-API-Key <span class="muted" id="keyOptional"></span>
+      <label>Yuki erklärt auf <span class="muted">(geübt wird immer Japanisch)</span>
+        <select id="setLang"><option value="en">Englisch</option><option value="de">Deutsch</option></select>
+      </label>
+      <fieldset class="keychoice" id="keyChoice">
+        <legend>Welchen Gemini-Key nutzen?</legend>
+        <label class="check"><input type="radio" name="keyMode" value="shared" id="keyShared"> <span id="keySharedLabel"></span></label>
+        <label class="check"><input type="radio" name="keyMode" value="own" id="keyOwn"> Meinen eigenen Key nutzen</label>
+      </fieldset>
+      <label id="ownKeyRow">Eigener Gemini-API-Key
         <input id="setKey" type="password" autocomplete="off" placeholder="AIza… (bleibt gespeichert)">
       </label>
       <label class="check" id="shareRow" hidden><input type="checkbox" id="setShare"> Meinen Key mit allen Freunden teilen (sie sehen ihn nie, nur Einmal-Zugänge)</label>

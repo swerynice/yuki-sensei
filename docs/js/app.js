@@ -82,24 +82,46 @@ async function openSettings(first) {
   $('#setName').value = profile.display_name || '';
   $('#setOrigin').value = P.data.settings.origin || '';
   $('#setVoice').value = P.data.settings.voice || 'Kore';
+  $('#setLang').value = P.data.settings.lang || 'en';
   $('#setKey').value = '';
   $('#setKey').placeholder = profile.gemini_key ? 'gespeichert ✓ (leer = behalten, „-“ = löschen)' : 'AIza… hier einfügen';
   const shared = profile.shared_available && !profile.is_sharer;
-  $('#sharedInfo').hidden = !shared;
-  $('#sharedInfo').textContent = `✅ ${profile.sharer_name} teilt einen Key mit der Gruppe – du kannst sofort loslegen, ein eigener Key ist nicht nötig.`;
-  $('#keyOptional').textContent = shared ? '(optional)' : '';
-  $('#shareRow').hidden = !profile.gemini_key || (profile.shared_available && !profile.is_sharer);
+  $('#keyChoice').hidden = profile.is_sharer;
+  $('#keyShared').disabled = !shared;
+  $('#keyShared').parentElement.classList.toggle('disabled', !shared);
+  $('#keySharedLabel').textContent = shared
+    ? `Key von ${profile.sharer_name} nutzen (Gruppen-Key, du siehst ihn nie)`
+    : 'Gruppen-Key nutzen (gerade teilt niemand seinen Key)';
+  const keyMode = shared && (P.data.settings.keyMode === 'shared' || !profile.gemini_key) ? 'shared' : 'own';
+  $('#keyShared').checked = keyMode === 'shared';
+  $('#keyOwn').checked = keyMode === 'own';
+  updateKeyRows();
   $('#setShare').checked = !!profile.is_sharer;
   $('#settingsError').textContent = first && !profile.gemini_key && !profile.shared_available ? 'Zum Starten brauchst du einen kostenlosen Gemini-Key.' : '';
   $('.howto').open = !profile.gemini_key && !profile.shared_available;
   $('#settings').showModal();
 }
 
+function updateKeyRows() {
+  const own = $('#keyOwn').checked || $('#keyChoice').hidden;
+  $('#ownKeyRow').hidden = !own;
+  $('.howto').hidden = !own;
+  // Only someone using their own key can share it (and only if nobody else shares already).
+  $('#shareRow').hidden = !own || !profile.gemini_key || (profile.shared_available && !profile.is_sharer);
+}
+document.querySelectorAll('input[name="keyMode"]').forEach((r) => (r.onchange = updateKeyRows));
+
 $('#settingsBtn').onclick = () => openSettings(false);
 $('#settingsSave').onclick = async (e) => {
   e.preventDefault();
   try {
-    profile = { ...profile, ...(await api.settings($('#setName').value, $('#setKey').value)) };
+    const keyMode = !$('#keyChoice').hidden && $('#keyShared').checked ? 'shared' : 'own';
+    if (keyMode === 'own' && !profile.gemini_key && !$('#setKey').value.trim()) {
+      throw new Error('Bitte deinen eigenen Key einfügen – oder den Gruppen-Key auswählen.');
+    }
+    profile = { ...profile, ...(await api.settings($('#setName').value, keyMode === 'own' ? $('#setKey').value : '')) };
+    P.data.settings.keyMode = keyMode;
+    P.data.settings.lang = $('#setLang').value;
     if (profile.gemini_key && $('#setShare').checked !== !!profile.is_sharer && !(profile.shared_available && !profile.is_sharer)) {
       profile = { ...profile, ...(await api.shareKey($('#setShare').checked)) };
     }
@@ -251,12 +273,42 @@ function addMsg(cls, text) {
   d.scrollIntoView({ block: 'end' });
   return d;
 }
+// The student only speaks German, English or Japanese. Speech recognition sometimes "hears" Hindi etc. –
+// anything in other scripts is dropped and shown as "…".
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{N}\p{P}\p{S}\p{Z}\p{M}ー]+/gu;
+function cleanYou(text) {
+  return text.replace(OTHER_SCRIPT, ' … ').replace(/(\s*…\s*)+/g, ' … ');
+}
+
+// Gemini sometimes sends a stray second tutor message right after a turn that just repeats the first
+// words of what she said. A tutor message that follows another one (without the student speaking in
+// between) is held back until it's clearly new; if it only repeats earlier words, it's dropped.
+let lastTutorText = '';
+let held = null;
+const norm = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+function settleHeld() {
+  if (!held) return;
+  const t = norm(held.textContent);
+  if (!t || norm(lastTutorText).includes(t)) held.remove();
+  else held.hidden = false;
+  held = null;
+}
+
 function appendStream(who, text) {
   if (who === 'tutor') bubble.you = null;
-  if (who === 'you') bubble.tutor = null;
-  if (!bubble[who]) bubble[who] = addMsg(who, '');
-  bubble[who].textContent += text;
-  bubble[who].scrollIntoView({ block: 'end' });
+  if (who === 'you') { settleHeld(); bubble.tutor = null; lastTutorText = ''; text = cleanYou(text); }
+  if (!bubble[who]) {
+    bubble[who] = addMsg(who, '');
+    if (who === 'tutor' && lastTutorText) { bubble.tutor.hidden = true; held = bubble.tutor; }
+  }
+  const el = bubble[who];
+  el.textContent = (el.textContent + text).replace(/^\s*…\s*$/, '…');
+  if (held === el && wordCount(el.textContent) > 6 && !norm(lastTutorText).includes(norm(el.textContent))) {
+    held.hidden = false;
+    held = null;
+  }
+  el.scrollIntoView({ block: 'end' });
 }
 function setStatus(t, live) {
   $('#status').textContent = t;
@@ -264,8 +316,11 @@ function setStatus(t, live) {
 }
 
 // ═════════ Session ═════════
+function useShared() {
+  return profile.shared_available && !profile.is_sharer && (P.data.settings.keyMode === 'shared' || !profile.gemini_key);
+}
 async function getAuth() {
-  if (profile.gemini_key) return { apiKey: profile.gemini_key, ephemeral: false };
+  if (!useShared() && profile.gemini_key) return { apiKey: profile.gemini_key, ephemeral: false };
   return { apiKey: await api.liveToken(), ephemeral: true };
 }
 
@@ -275,7 +330,12 @@ async function start() {
   $('#transcript').innerHTML = '';
   $('#mistakes').innerHTML = '';
   bubble = {};
-  log = { mistakes: [], corrects: [], finish: null, recapDone: false };
+  lastTutorText = '';
+  held = null;
+  log = {
+    mistakes: [], corrects: [], finish: null, recapDone: false,
+    reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
+  };
   started = Date.now();
   setStatus('verbinde …');
   $('#startBtn').textContent = '■ Stop';
@@ -297,7 +357,11 @@ function handle(m) {
     case 'you': appendStream('you', m.text); break;
     case 'tutor': appendStream('tutor', m.text); break;
     case 'interrupted': bubble.tutor = null; break;
-    case 'turn_complete': bubble = {}; break;
+    case 'turn_complete':
+      settleHeld();
+      if (bubble.tutor) lastTutorText += ' ' + bubble.tutor.textContent;
+      bubble = {};
+      break;
     case 'error': addMsg('note', '⚠️ ' + m.text); break;
     case 'closed':
       addMsg('note', /api key/i.test(m.text) ? '⚠️ Dein Gemini-Key funktioniert nicht – bitte in den Einstellungen prüfen.' : 'Verbindung beendet: ' + m.text);
@@ -336,15 +400,22 @@ function handle(m) {
 
 async function writeRecap() {
   if (!log || log.recapDone) return;
-  if (!log.finish && !log.mistakes.length && !log.corrects.length) return;
+  // Every real session gets a sheet – also reviews and free talk, even if Yuki logged nothing.
+  const minutes = (Date.now() - (started || Date.now())) / 60000;
+  if (!log.finish && !log.mistakes.length && !log.corrects.length && minutes < 2) return;
   log.recapDone = true;
   const lessonId = /^\d+$/.test(mode) ? Number(mode) : null;
   const lesson = lessonId ? getLesson(lessonId) : null;
   const title = lesson ? `Lektion ${lesson.id}: ${lesson.title}` : mode === 'review' ? 'Wiederholung' : 'Freies Gespräch';
+  const next = nextLessonId();
+  const dueLeft = P.dueCards(999).length;
   const html = buildRecap({
     title, name: profile.display_name,
     mastery: log.finish?.mastery, testScore: log.finish?.test_score, summary: log.finish?.summary,
-    grammar: lesson?.grammar, phrases: lesson?.phrases || [], mistakes: log.mistakes, corrects: log.corrects,
+    grammar: lesson?.grammar, mistakes: log.mistakes, corrects: log.corrects,
+    phrases: lesson?.phrases || log.reviewed,
+    phrasesTitle: mode === 'review' ? '🔁 Heute wiederholt' : null,
+    nextUp: `${dueLeft ? `Noch ${dueLeft} Phrasen fällig – morgen wieder 🔁 Wiederholen. ` : ''}Nächste Lektion: ${next} – ${getLesson(next)?.title || ''}`,
   });
   try {
     await api.addRecap(title, html);
