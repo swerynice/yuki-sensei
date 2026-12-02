@@ -133,6 +133,11 @@ export class LiveTutor {
     src.onended = () => (this.sources = this.sources.filter((s) => s !== src));
   }
 
+  /** Seconds of Yuki's audio still queued to play. */
+  playbackLeft() {
+    return this.playCtx ? Math.max(0, this.playHead - this.playCtx.currentTime) : 0;
+  }
+
   stopPlayback() {
     this.sources.forEach((s) => { try { s.stop(); } catch {} });
     this.sources = [];

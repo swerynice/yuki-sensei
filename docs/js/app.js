@@ -315,6 +315,31 @@ function setStatus(t, live) {
   $('#status').classList.toggle('live', !!live);
 }
 
+// ═════════ Silence check-in ═════════
+// (a) Yuki finished and the student says nothing for a while → she asks if all is OK.
+// (b) The student said something but Yuki doesn't answer → she asks them to repeat.
+const QUIET_AFTER_TUTOR = 10000;
+const QUIET_AFTER_STUDENT = 6000;
+let quietTimer = null;
+let nudged = false;
+let lastLoud = 0;
+let lastTutorDone = 0;
+
+function clearQuiet() { clearTimeout(quietTimer); quietTimer = null; }
+function armQuiet(kind) {
+  clearQuiet();
+  if (!tutor || nudged) return;
+  const wait = (kind === 'student' ? QUIET_AFTER_STUDENT : QUIET_AFTER_TUTOR) + tutor.playbackLeft() * 1000;
+  quietTimer = setTimeout(() => {
+    if (!tutor || nudged) return;
+    if (Date.now() - lastLoud < 2500 || tutor.playbackLeft() > 0.2) return armQuiet(kind); // still talking/playing
+    nudged = true;
+    tutor.sendText(kind === 'student'
+      ? '(The student said something a few seconds ago but you did not reply. You probably did not understand it. Briefly and kindly ask them to repeat it – in their explanation language.)'
+      : '(The student has been silent for about 10 seconds. Check in briefly and warmly in their explanation language: is everything OK, should you explain or repeat something, or give a hint? One short sentence.)');
+  }, wait);
+}
+
 // ═════════ Session ═════════
 function useShared() {
   return profile.shared_available && !profile.is_sharer && (P.data.settings.keyMode === 'shared' || !profile.gemini_key);
@@ -332,6 +357,8 @@ async function start() {
   bubble = {};
   lastTutorText = '';
   held = null;
+  nudged = false;
+  lastLoud = 0;
   log = {
     mistakes: [], corrects: [], finish: null, recapDone: false,
     reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
@@ -352,12 +379,22 @@ async function start() {
 function handle(m) {
   const lessonId = /^\d+$/.test(mode) ? Number(mode) : null;
   switch (m.type) {
-    case 'level': $('#meterFill').style.width = Math.min(100, m.peak * 160) + '%'; break;
+    case 'level':
+      $('#meterFill').style.width = Math.min(100, m.peak * 160) + '%';
+      if (m.peak > 0.08) lastLoud = Date.now();
+      break;
     case 'status': setStatus('live', true); if (m.text === 'reconnected') addMsg('note', '(Verbindung erneuert)'); break;
-    case 'you': appendStream('you', m.text); break;
-    case 'tutor': appendStream('tutor', m.text); break;
+    case 'you':
+      appendStream('you', m.text);
+      nudged = false;
+      // A late transcript chunk right after Yuki's turn belongs to speech she already answered.
+      armQuiet(Date.now() - lastTutorDone < 1500 ? 'tutor' : 'student');
+      break;
+    case 'tutor': appendStream('tutor', m.text); clearQuiet(); break;
     case 'interrupted': bubble.tutor = null; break;
     case 'turn_complete':
+      lastTutorDone = Date.now();
+      armQuiet('tutor');
       settleHeld();
       if (bubble.tutor) lastTutorText += ' ' + bubble.tutor.textContent;
       bubble = {};
@@ -433,6 +470,7 @@ async function writeRecap() {
 function stop(silent) {
   const t = tutor;
   tutor = null;
+  clearQuiet();
   t?.stop();
   if (!silent && started) {
     P.logSession({ mode, minutes: Math.round((Date.now() - started) / 60000), mistakes: log?.mistakes.length || 0 });
@@ -452,6 +490,8 @@ $('#textForm').onsubmit = (e) => {
   const t = $('#textInput').value.trim();
   if (!t || !tutor) return;
   tutor.sendText(t);
+  nudged = false;
+  clearQuiet();
   addMsg('you', '⌨ ' + t);
   $('#textInput').value = '';
 };
