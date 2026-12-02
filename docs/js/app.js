@@ -62,9 +62,23 @@ function enterApp(isNew) {
 }
 
 // ═════════ Settings ═════════
-$('#setVoice').innerHTML = VOICES.map((v) => `<option>${v}</option>`).join('');
+$('#setVoice').innerHTML = VOICES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
 
-function openSettings(first) {
+// Always work on the latest server state (another tab/PC – or an import – may have changed it).
+async function syncFromServer() {
+  if (!profile || tutor) return;
+  try {
+    profile = await api.me();
+    P.setData(profile.data);
+    refresh();
+  } catch (e) {
+    if (e.session) location.reload();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFromServer(); });
+
+async function openSettings(first) {
+  if (!first) await syncFromServer();
   $('#setName').value = profile.display_name || '';
   $('#setOrigin').value = P.data.settings.origin || '';
   $('#setVoice').value = P.data.settings.voice || 'Kore';
@@ -256,6 +270,7 @@ async function getAuth() {
 }
 
 async function start() {
+  await syncFromServer();
   if (!profile.gemini_key && !profile.shared_available) return openSettings(true);
   $('#transcript').innerHTML = '';
   $('#mistakes').innerHTML = '';
