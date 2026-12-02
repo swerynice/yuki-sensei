@@ -4,9 +4,10 @@ import { GEMINI_MODEL } from './config.js';
 import { buildPrompt, toolDeclarations } from './prompt.js';
 
 export class LiveTutor {
-  constructor({ apiKey, profile, mode, voice, onEvent }) {
-    this.ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
-    Object.assign(this, { profile, mode, voice, emit: onEvent });
+  /** getAuth: async () => { apiKey, ephemeral } – own key, or a one-time group token */
+  constructor({ getAuth, profile, mode, voice, onEvent }) {
+    Object.assign(this, { getAuth, profile, mode, voice, emit: onEvent });
+    this.ai = null;
     this.session = null;
     this.handle = null;
     this.closed = false;
@@ -57,6 +58,11 @@ export class LiveTutor {
   }
 
   async connect(isResume) {
+    // A resumed session reuses the client (resuming doesn't consume the one-time token); a fresh one needs new auth.
+    if (!this.ai || !isResume || !this.handle) {
+      const { apiKey, ephemeral } = await this.getAuth();
+      this.ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: ephemeral ? 'v1alpha' : 'v1beta' } });
+    }
     this.session = await this.ai.live.connect({
       model: GEMINI_MODEL,
       config: this.config(),

@@ -39,6 +39,17 @@ export const api = {
   recaps: () => rpc('yuki_recaps', { p_token: token() }),
   recap: (id) => rpc('yuki_recap', { p_token: token(), p_id: id }),
   leaderboard: () => rpc('yuki_leaderboard'),
+  shareKey: (enable) => rpc('yuki_share_key', { p_token: token(), p_enable: enable }),
+  async liveToken() {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/live-token`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: token() }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.name) throw new Error(body.error === 'session' ? 'Bitte neu einloggen' : body.error || 'Token-Fehler');
+    return body.name;
+  },
   async logout() {
     try { await rpc('yuki_logout', { p_token: token() }); } catch {}
     localStorage.removeItem('yuki_token');

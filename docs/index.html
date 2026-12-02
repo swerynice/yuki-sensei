@@ -34,9 +34,11 @@
       <label>Dein Name<input id="setName" maxlength="40"></label>
       <label>Woher kommst du?<input id="setOrigin" maxlength="40" placeholder="z. B. Deutschland"></label>
       <label>Stimme von Yuki<select id="setVoice"></select></label>
-      <label>Dein Gemini-API-Key
+      <p id="sharedInfo" class="shared-info" hidden></p>
+      <label>Eigener Gemini-API-Key <span class="muted" id="keyOptional"></span>
         <input id="setKey" type="password" autocomplete="off" placeholder="AIza… (bleibt gespeichert)">
       </label>
+      <label class="check" id="shareRow" hidden><input type="checkbox" id="setShare"> Meinen Key mit allen Freunden teilen (sie sehen ihn nie, nur Einmal-Zugänge)</label>
       <details class="howto"><summary>Wie bekomme ich einen kostenlosen Key?</summary>
         <ol>
           <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit Google an.</li>

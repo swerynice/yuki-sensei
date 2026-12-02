@@ -58,7 +58,7 @@ function enterApp(isNew) {
   $('#who').textContent = `${profile.display_name} · @${profile.username}`;
   refresh();
   selectMode(localStorage.getItem('yuki_mode_' + profile.username) || nextLessonId());
-  if (isNew || !profile.gemini_key) openSettings(true);
+  if (isNew || (!profile.gemini_key && !profile.shared_available)) openSettings(true);
 }
 
 // ═════════ Settings ═════════
@@ -69,9 +69,15 @@ function openSettings(first) {
   $('#setOrigin').value = P.data.settings.origin || '';
   $('#setVoice').value = P.data.settings.voice || 'Kore';
   $('#setKey').value = '';
-  $('#setKey').placeholder = profile.gemini_key ? 'gespeichert ✓ (leer lassen = behalten)' : 'AIza… hier einfügen';
-  $('#settingsError').textContent = first && !profile.gemini_key ? 'Zum Starten brauchst du einen eigenen, kostenlosen Gemini-Key.' : '';
-  $('.howto').open = !profile.gemini_key;
+  $('#setKey').placeholder = profile.gemini_key ? 'gespeichert ✓ (leer = behalten, „-“ = löschen)' : 'AIza… hier einfügen';
+  const shared = profile.shared_available && !profile.is_sharer;
+  $('#sharedInfo').hidden = !shared;
+  $('#sharedInfo').textContent = `✅ ${profile.sharer_name} teilt einen Key mit der Gruppe – du kannst sofort loslegen, ein eigener Key ist nicht nötig.`;
+  $('#keyOptional').textContent = shared ? '(optional)' : '';
+  $('#shareRow').hidden = !profile.gemini_key || (profile.shared_available && !profile.is_sharer);
+  $('#setShare').checked = !!profile.is_sharer;
+  $('#settingsError').textContent = first && !profile.gemini_key && !profile.shared_available ? 'Zum Starten brauchst du einen kostenlosen Gemini-Key.' : '';
+  $('.howto').open = !profile.gemini_key && !profile.shared_available;
   $('#settings').showModal();
 }
 
@@ -80,6 +86,9 @@ $('#settingsSave').onclick = async (e) => {
   e.preventDefault();
   try {
     profile = { ...profile, ...(await api.settings($('#setName').value, $('#setKey').value)) };
+    if (profile.gemini_key && $('#setShare').checked !== !!profile.is_sharer && !(profile.shared_available && !profile.is_sharer)) {
+      profile = { ...profile, ...(await api.shareKey($('#setShare').checked)) };
+    }
     P.data.settings.origin = $('#setOrigin').value.trim();
     P.data.settings.voice = $('#setVoice').value;
     await P.persistNow();
@@ -241,8 +250,13 @@ function setStatus(t, live) {
 }
 
 // ═════════ Session ═════════
+async function getAuth() {
+  if (profile.gemini_key) return { apiKey: profile.gemini_key, ephemeral: false };
+  return { apiKey: await api.liveToken(), ephemeral: true };
+}
+
 async function start() {
-  if (!profile.gemini_key) return openSettings(true);
+  if (!profile.gemini_key && !profile.shared_available) return openSettings(true);
   $('#transcript').innerHTML = '';
   $('#mistakes').innerHTML = '';
   bubble = {};
@@ -251,7 +265,7 @@ async function start() {
   setStatus('verbinde …');
   $('#startBtn').textContent = '■ Stop';
   $('#startBtn').classList.add('on');
-  tutor = new LiveTutor({ apiKey: profile.gemini_key, profile, mode, voice: P.data.settings.voice, onEvent: handle });
+  tutor = new LiveTutor({ getAuth, profile, mode, voice: P.data.settings.voice, onEvent: handle });
   try {
     await tutor.start();
   } catch (e) {
