@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yuki-sensei · Japanisch sprechen</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23c8102e'/><circle cx='50' cy='50' r='22' fill='white'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ───── Login ───── -->
+  <section id="loginView" class="center-view" hidden>
+    <div class="login-card">
+      <div class="brand big-brand"><span class="logo">先</span><div><strong>Yuki-sensei</strong><small>Reise-Japanisch sprechen lernen</small></div></div>
+      <div class="tabs">
+        <button type="button" data-tab="login" class="tab sel">Einloggen</button>
+        <button type="button" data-tab="register" class="tab">Neuer Account</button>
+      </div>
+      <form id="loginForm">
+        <label>Benutzername<input id="loginUser" autocomplete="username" required minlength="3" maxlength="20" placeholder="z. B. ali"></label>
+        <label id="nameRow" hidden>Dein Name (so spricht Yuki dich an)<input id="loginName" maxlength="40" placeholder="z. B. Ali"></label>
+        <label>6-stelliger Code<input id="loginPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" required placeholder="••••••"></label>
+        <p id="loginError" class="error"></p>
+        <button class="big wide" id="loginBtn">Einloggen</button>
+        <p class="muted small-center">Keine E-Mail nötig. Merk dir Name + Code – ohne kommst du nicht mehr rein.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ───── Settings ───── -->
+  <dialog id="settings">
+    <form method="dialog" id="settingsForm">
+      <h2>Einstellungen</h2>
+      <label>Dein Name<input id="setName" maxlength="40"></label>
+      <label>Woher kommst du?<input id="setOrigin" maxlength="40" placeholder="z. B. Deutschland"></label>
+      <label>Stimme von Yuki<select id="setVoice"></select></label>
+      <label>Dein Gemini-API-Key
+        <input id="setKey" type="password" autocomplete="off" placeholder="AIza… (bleibt gespeichert)">
+      </label>
+      <details class="howto"><summary>Wie bekomme ich einen kostenlosen Key?</summary>
+        <ol>
+          <li>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit Google an.</li>
+          <li>„Create API key“ klicken und den Key kopieren.</li>
+          <li>Hier einfügen und speichern. Kostet nichts. Jeder nutzt seinen eigenen Key.</li>
+        </ol>
+        <p class="muted">Hinweis: Im kostenlosen Tarif darf Google die Gespräche zur Verbesserung seiner Modelle nutzen.</p>
+      </details>
+      <p id="settingsError" class="error"></p>
+      <div class="row-end">
+        <button value="cancel" class="ghost" id="settingsCancel">Abbrechen</button>
+        <button id="settingsSave" class="big">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ───── App ───── -->
+  <div id="appView" class="app" hidden>
+    <aside id="sidebar">
+      <div class="brand">
+        <span class="logo">先</span>
+        <div><strong>Yuki-sensei</strong><small id="who"></small></div>
+      </div>
+      <div class="stats"><span id="streak">🔥 0 Tage</span><span id="doneCount">0/24 Lektionen</span></div>
+      <div class="quick">
+        <button class="mode" data-mode="review">🔁 Wiederholen <span id="dueCount" class="pill">0</span></button>
+        <button class="mode" data-mode="free">💬 Freies Gespräch</button>
+      </div>
+      <nav id="lessonList"></nav>
+      <div class="side-links">
+        <button id="recapsBtn" class="link">📄 Meine Lernzettel</button>
+        <button id="friendsBtn" class="link">👥 Freunde</button>
+        <a class="link" href="downloads/Lernzettel-komplett.html" target="_blank">📚 Alle Phrasen</a>
+        <a class="link" href="downloads/Allergie-Karte.html" target="_blank">🥜 Allergie-Karte</a>
+        <button id="settingsBtn" class="link">⚙️ Einstellungen</button>
+        <button id="logoutBtn" class="link">🚪 Ausloggen</button>
+      </div>
+    </aside>
+
+    <main>
+      <header>
+        <div>
+          <div id="lessonPhase" class="muted">Lektion wählen</div>
+          <h1 id="lessonTitle">Willkommen 👋</h1>
+          <p id="lessonScenario" class="muted">Wähl links eine Lektion und drück auf Start. Kopfhörer empfohlen.</p>
+        </div>
+        <div class="controls">
+          <div id="meter"><div id="meterFill"></div></div>
+          <button id="startBtn" class="big">▶ Start</button>
+        </div>
+      </header>
+
+      <div class="grid">
+        <section class="card transcript-card">
+          <div class="card-head">Gespräch <span id="status" class="status">offline</span></div>
+          <div id="transcript"></div>
+          <form id="textForm">
+            <input id="textInput" placeholder="Oder tippen (z. B. „explain that again“) …" autocomplete="off">
+            <button>Senden</button>
+          </form>
+        </section>
+
+        <section class="side">
+          <div class="card" id="panelPhrases">
+            <div class="card-head">Phrasen dieser Lektion <button id="peekBtn" class="peek">👀 Spicken</button></div>
+            <p id="hiddenNote" class="muted small">Verdeckt – du sollst dich erinnern, nicht ablesen. Nach der Lektion wird alles aufgedeckt.</p>
+            <ul id="phrases" class="phrases hidden"></ul>
+          </div>
+          <div class="card">
+            <div class="card-head">Heute notiert <span class="muted">(kommt in die Wiederholung)</span></div>
+            <ul id="mistakes" class="phrases"></ul>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- ───── Lists (recaps / friends) ───── -->
+  <dialog id="listDialog">
+    <h2 id="listTitle"></h2>
+    <div id="listBody"></div>
+    <form method="dialog" class="row-end"><button class="ghost">Schließen</button></form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

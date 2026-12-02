@@ -1,0 +1,19 @@
+{
+    "name": "japanisch-lernen",
+    "version": "1.0.0",
+    "description": "Yuki-sensei: Voice tutor for spoken travel Japanese (Gemini Live)",
+    "main": "index.js",
+    "scripts": {
+        "dev": "npx -y http-server docs -p 5173 -c-1",
+        "sheets": "node scripts/make-sheets.js",
+        "build:sdk": "esbuild node_modules/@google/genai/dist/web/index.mjs --bundle --format=esm --minify --outfile=docs/vendor/genai.js"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "module",
+    "devDependencies": {
+        "@google/genai": "^3.6.1",
+        "esbuild": "^0.28.2"
+    }
+}
