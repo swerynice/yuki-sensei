@@ -527,6 +527,7 @@ function handle(m) {
       settleHeld();
       if (bubble.tutor) lastTutorText += ' ' + bubble.tutor.textContent;
       finishYou(bubble.you);
+      if (ending && Date.now() - ending.at > 1000) finishEnding();
       if (check && !check.done) {
         check.done = true;
         check.tutorText = lastTutorText;
@@ -561,15 +562,21 @@ function handle(m) {
         }
       } else if (m.name === 'remember_note') {
         const note = String(a.note || '').trim();
+        const old = String(a.replaces || '').trim();
         let notes = (P.data.settings.notes ||= []);
-        if (a.replaces) notes = P.data.settings.notes = notes.filter((n) => n.trim() !== String(a.replaces).trim());
+        // Yuki quotes old notes from memory – match loosely (case, punctuation, quotes).
+        const loose = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const gone = old ? notes.filter((n) => loose(n) === loose(old) || (loose(old).length > 12 && loose(n).startsWith(loose(old)))) : [];
+        if (gone.length) notes = P.data.settings.notes = notes.filter((n) => !gone.includes(n));
         if (note && !notes.includes(note)) {
           notes.push(note);
           // Keep the list short: drop the oldest strength/weakness first, wishes last.
           while (notes.length > 40) notes.splice(Math.max(0, notes.findIndex((n) => !/^wish:/i.test(n))), 1);
-          P.persist();
         }
-        if (note) addMsg('note', '🧠 Yuki merkt sich: ' + note);
+        if (note || gone.length) P.persist();
+        if (note && gone.length) addMsg('note', `🧠 Yuki aktualisiert: ${gone[0]} → ${note}`);
+        else if (note) addMsg('note', '🧠 Yuki merkt sich: ' + note);
+        else if (gone.length) addMsg('note', '🧠 Yuki streicht: ' + gone[0]);
       } else if (m.name === 'mark_correct') {
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
@@ -625,6 +632,7 @@ async function writeRecap() {
 function stop(silent) {
   const t = tutor;
   tutor = null;
+  if (ending) { clearTimeout(ending.timer); ending = null; }
   clearQuiet();
   t?.stop();
   ear?.stop();
@@ -641,7 +649,30 @@ function stop(silent) {
   refresh();
 }
 
-$('#startBtn').onclick = () => (tutor ? stop() : start());
+// Stop pressed mid-session: give Yuki a moment to update her memory (strengths/weaknesses) first.
+// Pressing Stop again ends immediately.
+let ending = null;
+function endSession() {
+  if (ending) return finishEnding();
+  const minutes = (Date.now() - (started || Date.now())) / 60000;
+  if (minutes < 2 || log?.finish) return stop(); // finish_lesson already came with its memory update
+  ending = { at: Date.now(), timer: setTimeout(finishEnding, 12000) };
+  clearQuiet();
+  nudged = true; // no silence check-ins while wrapping up
+  setStatus('Yuki speichert …', true);
+  $('#startBtn').textContent = '■ Sofort stoppen';
+  tutor.sendText('(Session ending: the student pressed Stop. Do your MEMORY UPDATE now – silently, with remember_note calls – then say only ONE short goodbye sentence in their explanation language.)');
+}
+function finishEnding() {
+  if (!ending) return;
+  clearTimeout(ending.timer);
+  ending = null;
+  // Let the goodbye finish playing.
+  const wait = Math.min(4000, (tutor?.playbackLeft() || 0) * 1000);
+  setTimeout(() => tutor && stop(), wait);
+}
+
+$('#startBtn').onclick = () => (tutor ? endSession() : start());
 $('#textForm').onsubmit = (e) => {
   e.preventDefault();
   const t = $('#textInput').value.trim();
