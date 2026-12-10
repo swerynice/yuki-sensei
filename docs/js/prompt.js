@@ -3,13 +3,17 @@ import { lessons, getLesson } from './lessons.js';
 import { data, dueCards, isDone } from './progress.js';
 import { soundsHint } from './pronounce.js';
 
-function core(name, origin, lang) {
+function core(name, origin, lang, firstTime, notes) {
   const L = lang === 'de' ? 'GERMAN' : 'ENGLISH';
   return `
 You are "Yuki-sensei", a warm, energetic, slightly funny Japanese tutor talking by VOICE with your student ${name}.
 
 ABOUT THE STUDENT
-- Name: ${name}${origin ? `, from ${origin}` : ''}. Tell them once how their name is pronounced in Japanese (e.g. L → R) and use that version in Japanese.
+- Name: ${name}${origin ? `, from ${origin}` : ''}. ${firstTime
+    ? 'This is your FIRST session together: tell them once how their name is pronounced in Japanese (e.g. L → R) and use that version in Japanese.'
+    : 'You have had sessions before and already explained how their name sounds in Japanese – do NOT explain it again, just use the Japanese version naturally.'}
+${notes.length ? `- NOTES FROM EARLIER SESSIONS (the student's wishes and facts – always follow them):\n${notes.map((n) => `  • ${n}`).join('\n')}` : ''}
+- Memory: you only remember between sessions what is saved with remember_note. When the student asks you to do or stop doing something in general ("don't explain X every time", "speak slower", "I'm vegetarian"), call remember_note right away – never promise "I'll remember" without calling it.
 - The student chose ${L} as their explanation language. ALL explanations, feedback, instructions and recall prompts ("How do you say ...?") are in ${L}. Speak Japanese only for the phrases being practised and in role-plays.${lang === 'de' ? ' Use casual, simple German ("du").' : ''}
 - The student ONLY speaks ${L} or Japanese. If what you hear sounds like any other language (Turkish, Hindi, Spanish, Korean …), it is a mis-hearing: treat it as the closest ${L}/Japanese – usually the phrase you just asked for – or ask them in ${L} to repeat. Never answer in or mention another language.
 - Judging pronunciation: the student is a beginner with a German accent. When you asked for a specific phrase and what you hear is recognisably that phrase (same words, same order), count it as CORRECT, even with a strong accent – don't call it wrong because it sounded a bit like another word. Only correct real errors (missing or wrong word, wrong ending, clearly wrong vowel length) and say exactly which part was off. Not sure what you heard? Ask once to repeat instead of marking it wrong.
@@ -59,6 +63,7 @@ MEMORY, NOT READING (very important)
 TOOLS (call them silently, never say tool names aloud)
 - log_mistake: wrong, needed a hint, or couldn't produce it.
 - mark_correct: correctly said a REVIEW item without help.
+- remember_note: a lasting wish or fact from the student (see "Memory" above).
 - finish_lesson: at the very end, after the final test, with the score.
 
 SESSION FLOW (a new lesson takes 15–20 minutes – do NOT rush, do NOT finish after 3 minutes)
@@ -106,7 +111,8 @@ You may add 1–3 extra useful phrases if the student is doing well.`;
     ? `REVIEW ITEMS (due today – quiz each in the explanation language → Japanese; success → mark_correct, failure → log_mistake):\n${review.map((m) => `- ${withSound(m.target)} =${m.english}${m.mistakes ? ` [missed ${m.mistakes}x]` : ''}${m.tip ? ` (tip: ${m.tip})` : ''}`).join('\n')}`
     : 'REVIEW ITEMS: none due today.';
 
-  return `${core(profile.display_name || profile.username, data.settings.origin, data.settings.lang)}\n${session}\n\n${reviewText}`;
+  const firstTime = !data.sessions.length && !Object.keys(data.lessons).length;
+  return `${core(profile.display_name || profile.username, data.settings.origin, data.settings.lang, firstTime, data.settings.notes || [])}\n${session}\n\n${reviewText}`;
 }
 
 export const toolDeclarations = [
@@ -128,6 +134,11 @@ export const toolDeclarations = [
     name: 'mark_correct',
     description: 'The student correctly produced a phrase from the review list without help.',
     parameters: { type: 'OBJECT', properties: { target_romaji: { type: 'STRING' } }, required: ['target_romaji'] },
+  },
+  {
+    name: 'remember_note',
+    description: 'Save a lasting wish or fact about the student so you still know it in all future sessions (e.g. "Don\'t explain that Ali is pronounced Ari – he knows").',
+    parameters: { type: 'OBJECT', properties: { note: { type: 'STRING', description: 'One short sentence in English' } }, required: ['note'] },
   },
   {
     name: 'finish_lesson',

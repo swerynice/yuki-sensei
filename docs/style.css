@@ -81,6 +81,8 @@ header p { margin: 0; max-width: 680px; }
 .msg { padding: 8px 12px; border-radius: 12px; max-width: 80%; line-height: 1.4; }
 .msg.tutor { background: var(--bg); align-self: flex-start; }
 .msg.you { background: var(--accent-soft); align-self: flex-end; }
+.notes { margin: 6px 0 4px; padding-left: 18px; font-size: 14px; }
+.notes button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; }
 .sounds { display: block; font-size: 12px; color: var(--muted); }
 .msg.you.snapped::after { content: ' 🎯'; font-size: 12px; opacity: .7; }
 .msg.you[title] { cursor: help; }

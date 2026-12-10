@@ -86,6 +86,7 @@ async function openSettings(first) {
   $('#setOrigin').value = P.data.settings.origin || '';
   $('#setVoice').value = P.data.settings.voice || 'Kore';
   $('#setLang').value = P.data.settings.lang || 'en';
+  renderNotes();
   $('#earRow').hidden = !earSupported;
   $('#setEar').checked = earEnabled();
   $('#setKey').value = '';
@@ -105,6 +106,26 @@ async function openSettings(first) {
   $('#settingsError').textContent = first && !profile.gemini_key && !profile.shared_available ? 'Zum Starten brauchst du einen kostenlosen Gemini-Key.' : '';
   $('.howto').open = !profile.gemini_key && !profile.shared_available;
   $('#settings').showModal();
+}
+
+// What Yuki remembers about the student (remember_note) – can be deleted here.
+function renderNotes() {
+  const notes = P.data.settings.notes || [];
+  const ul = $('#notesList');
+  $('#notesRow').hidden = !notes.length;
+  ul.innerHTML = '';
+  notes.forEach((n, i) => {
+    const li = document.createElement('li');
+    li.textContent = n + ' ';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'ghost';
+    x.textContent = '✕';
+    x.title = 'Vergessen';
+    x.onclick = () => { notes.splice(i, 1); P.persist(); renderNotes(); };
+    li.append(x);
+    ul.append(li);
+  });
 }
 
 function updateKeyRows() {
@@ -538,6 +559,15 @@ function handle(m) {
           check.mistakes.push({ a, undo, nodes: [note, li] });
           maybeCorrectYuki(check);
         }
+      } else if (m.name === 'remember_note') {
+        const note = String(a.note || '').trim();
+        const notes = (P.data.settings.notes ||= []);
+        if (note && !notes.includes(note)) {
+          notes.push(note);
+          if (notes.length > 25) notes.shift();
+          P.persist();
+        }
+        if (note) addMsg('note', '🧠 Yuki merkt sich: ' + note);
       } else if (m.name === 'mark_correct') {
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
