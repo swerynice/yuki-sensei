@@ -338,18 +338,38 @@ function finishYou(el) {
   el.dataset.raw = el.textContent.trim();
   const from = earSince;
   earSince = Date.now();
-  check = { phrase: '', mistakes: [], tutorText: '', done: false, sent: false };
+  check = { phrase: '', mistakes: [], marked: [], tutorText: '', done: false, sent: false, el, from };
   const c = check;
   applyHearing(el, from, c);
   // The ear's final guesses often arrive a moment after Yuki starts answering → look once more.
   if (ear) setTimeout(() => applyHearing(el, from, c), 1500);
 }
 
-function applyHearing(el, from, c) {
+// Yuki heard the audio herself. When she says it was right, the bubble should show what she accepted,
+// not the recogniser's "Hi, Andy": the phrases she marked correct, or else the expected phrase it resembles.
+const POSITIVE = /^\W*(spot on|perfect|great|excellent|correct|exactly|yes|right|nice|good job|well done|you('ve)? got it|sugoi|subarashii|kanpeki|yoku dekimashita|genau|richtig|super|sehr gut|perfekt|klasse|stark|top)\b/i;
+function confirmDisplay(c) {
+  const el = c.el;
+  if (!el || el.dataset.ear || !el.isConnected) return;
+  const raw = el.dataset.raw;
+  if (c.marked.length) {
+    const text = c.marked.join(', ');
+    if (text !== el.textContent) {
+      el.textContent = text;
+      el.title = `Yuki hat erkannt: ${text}\nSpracherkennung hat verstanden: ${raw}`;
+      el.classList.add('snapped');
+    }
+    return;
+  }
+  if (!POSITIVE.test(c.tutorText.trim()) || NEGATIVE.test(c.tutorText)) return;
+  applyHearing(el, c.from, c, { confirmed: true });
+}
+
+function applyHearing(el, from, c, opts = {}) {
   if (el.dataset.ear) return;
   const raw = el.dataset.raw;
   const pool = phrasePool();
-  let r = interpret(raw, pool, youContext);
+  let r = interpret(raw, pool, youContext, opts);
   let heardByEar = '';
   // Second ear (Japanese only): one of its guesses sounds like the phrase Yuki expects → trust it.
   // Only the student's latest utterance counts (not e.g. an earlier "konnichiwa" back to Yuki's greeting):
@@ -435,7 +455,8 @@ function setStatus(t, live) {
 // (a) Yuki finished and the student says nothing for a while → she asks if all is OK.
 // (b) The student said something but Yuki doesn't answer → she asks them to repeat.
 const QUIET_AFTER_TUTOR = 10000;
-const QUIET_AFTER_STUDENT = 6000;
+// Gemini sometimes doesn't notice the student has finished → nudge her quickly with what was understood.
+const QUIET_AFTER_STUDENT = 3500;
 let quietTimer = null;
 let nudged = false;
 let lastLoud = 0;
@@ -450,8 +471,10 @@ function armQuiet(kind) {
     if (!tutor || nudged) return;
     if (Date.now() - lastLoud < 2500 || tutor.playbackLeft() > 0.2) return armQuiet(kind); // still talking/playing
     nudged = true;
+    let said = '';
+    if (kind === 'student' && bubble.you) { finishYou(bubble.you); said = bubble.you.textContent.trim(); }
     tutor.sendText(kind === 'student'
-      ? '(The student said something a few seconds ago but you did not reply. You probably did not understand it. Briefly and kindly ask them to repeat it – in their explanation language.)'
+      ? `(The student finished speaking a few seconds ago but you did not reply.${said ? ` The speech recogniser understood roughly: "${said}" (it is often wrong for Japanese – trust what you heard).` : ''} Reply to their answer now as you normally would. Only if you really did not understand it, briefly ask them to repeat – in their explanation language.)`
       : '(The student has been silent for about 10 seconds. Check in briefly and warmly in their explanation language: is everything OK, should you explain or repeat something, or give a hint? One short sentence.)');
   }, wait);
 }
@@ -532,6 +555,7 @@ function handle(m) {
         check.done = true;
         check.tutorText = lastTutorText;
         maybeCorrectYuki(check);
+        confirmDisplay(check);
       }
       bubble = {};
       break;
@@ -542,6 +566,8 @@ function handle(m) {
       break;
     case 'tool': {
       const a = m.args;
+      // A tool call can come before any spoken reply – it belongs to the student's last utterance.
+      if (bubble.you) { finishYou(bubble.you); bubble.you = null; }
       if (m.name === 'log_mistake') {
         // Already confirmed by the Japanese ear for this utterance → don't record it at all.
         if (check && check.phrase && !check.done && samePhrase(a.target_romaji, check.phrase)) {
@@ -580,6 +606,10 @@ function handle(m) {
       } else if (m.name === 'mark_correct') {
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
+        if (check && !check.done && a.target_romaji) {
+          // "hai / iie" marked as one card but asked as two → show each said part once.
+          for (const t of String(a.target_romaji).split(' / ')) if (!check.marked.includes(t)) check.marked.push(t);
+        }
         addMsg('correct', `✅ sitzt jetzt: ${a.target_romaji}`);
       } else if (m.name === 'finish_lesson') {
         log.finish = a;

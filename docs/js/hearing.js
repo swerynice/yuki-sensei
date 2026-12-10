@@ -206,26 +206,40 @@ const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
  * Returns { text, snapped } – the expected phrase (romaji) if the recognised text sounds like it.
  * Otherwise Japanese script is turned into romaji when possible (the student doesn't read kana/kanji).
  */
-export function interpret(heard, phrases, tutorText) {
+export function interpret(heard, phrases, tutorText, { confirmed = false } = {}) {
+  // confirmed = Yuki said it was right ("Spot on!") → she heard the expected phrase, so even a poor
+  // transcript ("Hi, Andy" for "hai, iie") may be replaced by it – but only by an expected phrase.
   const raw = String(heard || '').trim();
+  // Several sentences (e.g. the phrase said twice because Yuki didn't answer) → check each one.
+  const parts = raw.split(/(?<=[.!?。？！])\s*/).map((p) => p.trim()).filter((p) => p.replace(/[.!?。？！\s]/g, ''));
+  if (parts.length > 1) {
+    const rs = parts.map((p) => interpret(p, phrases, tutorText, { confirmed }));
+    if (rs.some((r) => r.snapped)) {
+      return {
+        text: rs.map((r) => r.text.replace(/[.。]$/, '')).join('. '), snapped: true,
+        score: Math.max(...rs.map((r) => r.score || 0)), expected: rs.some((r) => r.expected),
+      };
+    }
+  }
   const fallback = () => {
     if (!JAPANESE.test(raw)) return { text: raw, snapped: false };
     const r = toRomaji(raw).replace(/[。、]/g, (p) => (p === '、' ? ', ' : '. ')).replace(/\s+/g, ' ').trim();
     return r.includes('*') || JAPANESE.test(r) ? { text: raw, snapped: false } : { text: r, snapped: false, romaji: true };
   };
-  if (!raw || raw === '…' || looksLikePlainSentence(raw)) return { text: raw, snapped: false };
+  if (!raw || raw === '…' || (!confirmed && looksLikePlainSentence(raw))) return { text: raw, snapped: false };
   const key = soundKey(raw);
   if (key.replace(/\*/g, '').length < 2) return fallback();
   // "R E -" = the recogniser gave up halfway → compare with the start of each phrase only.
   const cut = /[-–…]\s*$/.test(raw);
   let best = null;
   for (const c of candidates(phrases, tutorText)) {
+    const loose = confirmed && c.expected;
     const target = cut ? c.key.slice(0, Math.max(key.length + 1, 3)) : c.key;
     const ratio = key.length / target.length;
     // Much longer than the phrase = they said more than that (e.g. "konnichiwa, hai, iie") – don't cut it down.
-    if (ratio < 0.4 || ratio > 1.5) continue;
+    if (ratio < (loose ? 0.3 : 0.4) || ratio > (loose ? 2 : 1.5)) continue;
     const score = similarity(key, target);
-    const need = c.expected ? 0.5 : 0.72;
+    const need = loose ? 0.35 : c.expected ? 0.5 : 0.72;
     if (score >= need && (!best || score + (c.expected ? 0.1 : 0) > best.score + (best.expected ? 0.1 : 0))) best = { ...c, score };
   }
   if (!best) return fallback();

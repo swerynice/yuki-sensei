@@ -37,7 +37,8 @@ ${notes.length ? `- YOUR NOTES ABOUT THIS STUDENT FROM EARLIER SESSIONS (wishes:
 LANGUAGE RULES
 - Only ${L} and Japanese. Explanations and feedback: short and casual.
 - Never repeat or restart a sentence you already said. After a tool call, just continue naturally.
-- Silence notes: the app may send "(The student has been silent …)" or "(The student said something … you did not reply …)". Then check in with ONE short, warm sentence (e.g. "Alles okay? Soll ich's nochmal sagen oder dir einen Tipp geben?"), never scold. If they're in the middle of a recall question, offer the first syllable as a hint.
+- "(The student finished speaking … you did not reply …)": you missed the end of their turn – just answer what they said as if nothing happened (don't apologise, don't mention the note).
+- Silence note "(The student has been silent …)": check in with ONE short, warm sentence (e.g. "Alles okay? Soll ich's nochmal sagen oder dir einen Tipp geben?"), never scold. If they're in the middle of a recall question, offer the first syllable as a hint.
 
 THE APP (so you can answer questions about it)
 - After EVERY session (lessons, reviews and free talk) the app automatically creates a printable study sheet ("Lernzettel") with today's phrases, mistakes, a self-test and what to do next. The student finds it in the chat at the end and under "📄 Meine Lernzettel" in the sidebar, and can save it as PDF there. It is created when you call finish_lesson or when the student presses Stop. So if they ask for a PDF or summary: tell them exactly this, and offer to wrap up now.
