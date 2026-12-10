@@ -4,6 +4,8 @@ import * as P from './progress.js';
 import { LiveTutor } from './live.js';
 import { buildRecap, openHtml } from './recap.js';
 import { VOICES } from './config.js';
+import { interpret, soundKey, similarity } from './hearing.js';
+import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
 
 const $ = (s) => document.querySelector(s);
 let profile = null;
@@ -83,6 +85,8 @@ async function openSettings(first) {
   $('#setOrigin').value = P.data.settings.origin || '';
   $('#setVoice').value = P.data.settings.voice || 'Kore';
   $('#setLang').value = P.data.settings.lang || 'en';
+  $('#earRow').hidden = !earSupported;
+  $('#setEar').checked = earEnabled();
   $('#setKey').value = '';
   $('#setKey').placeholder = profile.gemini_key ? 'gespeichert ✓ (leer = behalten, „-“ = löschen)' : 'AIza… hier einfügen';
   const shared = profile.shared_available && !profile.is_sharer;
@@ -122,6 +126,7 @@ $('#settingsSave').onclick = async (e) => {
     profile = { ...profile, ...(await api.settings($('#setName').value, keyMode === 'own' ? $('#setKey').value : '')) };
     P.data.settings.keyMode = keyMode;
     P.data.settings.lang = $('#setLang').value;
+    if (earSupported) setEarEnabled($('#setEar').checked);
     if (profile.gemini_key && $('#setShare').checked !== !!profile.is_sharer && !(profile.shared_available && !profile.is_sharer)) {
       profile = { ...profile, ...(await api.shareKey($('#setShare').checked)) };
     }
@@ -280,6 +285,81 @@ function cleanYou(text) {
   return text.replace(OTHER_SCRIPT, ' … ').replace(/(\s*…\s*)+/g, ' … ');
 }
 
+// What Yuki said right before the student's current utterance – tells us which phrase she expects.
+let youContext = '';
+// Japanese-only second ear, when the guesses were last used, and the check of Yuki's reply to the last utterance.
+let ear = null;
+let earSince = 0;
+let check = null;
+let lastPlaying = 0;
+// Every phrase the student might plausibly say right now.
+function phrasePool() {
+  const lessonId = /^\d+$/.test(mode) ? Number(mode) : 0;
+  const upTo = Math.max(lessonId, ...lessons.filter((l) => P.isDone(l.id)).map((l) => l.id), 1);
+  return [
+    ...lessons.filter((l) => l.id <= upTo + (lessonId ? 0 : 1)).flatMap((l) => l.phrases),
+    ...P.data.cards.map((c) => [c.target, c.english]),
+  ];
+}
+// When the student's bubble is complete: if the recogniser wrote nonsense that SOUNDS like the phrase
+// Yuki expects ("Adidas" → "Ari desu"), show the phrase. The raw recognition stays in the tooltip.
+function finishYou(el) {
+  if (!el || el.dataset.done) return;
+  el.dataset.done = '1';
+  el.dataset.raw = el.textContent.trim();
+  const from = earSince;
+  earSince = Date.now();
+  check = { phrase: '', mistakes: [], tutorText: '', done: false, sent: false };
+  const c = check;
+  applyHearing(el, from, c);
+  // The ear's final guesses often arrive a moment after Yuki starts answering → look once more.
+  if (ear) setTimeout(() => applyHearing(el, from, c), 1500);
+}
+
+function applyHearing(el, from, c) {
+  if (el.dataset.ear) return;
+  const raw = el.dataset.raw;
+  const pool = phrasePool();
+  let r = interpret(raw, pool, youContext);
+  let heardByEar = '';
+  // Second ear (Japanese only): one of its guesses sounds like the phrase Yuki expects → trust it.
+  for (const entry of ear ? ear.since(from) : []) {
+    for (const alt of entry.alts) {
+      const e = interpret(alt, pool, youContext);
+      if (e.snapped && e.expected && (!r.snapped || !r.expected || e.score > r.score)) { r = e; heardByEar = alt; }
+    }
+  }
+  // Letters German/English don't have ("marş") = the recogniser drifted into another language.
+  if (!r.snapped && !r.romaji) r = { text: raw.normalize('NFD').replace(/(?<![aou])[̀-ͯ]/g, '').normalize('NFC').replace(/ı/g, 'i') };
+  if (heardByEar) {
+    el.dataset.ear = '1';
+    el.title = `Japanisch-Ohr hat verstanden: ${heardByEar}\nGemini hat verstanden: ${raw}`;
+    // Near-exact match with the expected phrase = the student said it right, whatever Yuki thinks.
+    if (r.score >= 0.9) { c.phrase = r.text; maybeCorrectYuki(c); }
+  } else if (r.text !== raw) el.title = 'Spracherkennung hat verstanden: ' + raw;
+  if (r.text === el.textContent) return;
+  el.textContent = r.text;
+  if (r.snapped) el.classList.add('snapped');
+}
+
+// Yuki answered "not quite" / logged a mistake, but the Japanese ear clearly heard the right phrase →
+// undo the mistake and let her know, so the student doesn't have to say it 7 times.
+const NEGATIVE = /\b(not quite|almost|close|try again|one more time|once more|not exactly|careful|wrong|nicht ganz|fast richtig|beinahe|knapp|falsch|versuch|achte|eigentlich heißt)/i;
+const samePhrase = (a, b) => similarity(soundKey(a), soundKey(b)) >= 0.7;
+function maybeCorrectYuki(c) {
+  if (!c.phrase || c.sent || !c.done || !tutor) return;
+  const wrongly = c.mistakes.filter((m) => samePhrase(m.a.target_romaji, c.phrase));
+  if (!wrongly.length && !NEGATIVE.test(c.tutorText)) return;
+  c.sent = true;
+  for (const m of wrongly) {
+    m.undo();
+    log.mistakes = log.mistakes.filter((x) => x !== m.a);
+    m.nodes.forEach((n) => n.remove());
+  }
+  addMsg('correct', `🎌 Japanisch-Ohr: „${c.phrase}“ war richtig!`);
+  tutor.sendText(`(Speech check: a second speech recogniser that listens ONLY for Japanese clearly heard the student say "${c.phrase}" – exactly the phrase you asked for. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
+}
+
 // Gemini sometimes sends a stray second tutor message right after a turn that just repeats the first
 // words of what she said. A tutor message that follows another one (without the student speaking in
 // between) is held back until it's clearly new; if it only repeats earlier words, it's dropped.
@@ -296,8 +376,11 @@ function settleHeld() {
 }
 
 function appendStream(who, text) {
-  if (who === 'tutor') bubble.you = null;
-  if (who === 'you') { settleHeld(); bubble.tutor = null; lastTutorText = ''; text = cleanYou(text); }
+  if (who === 'tutor') { finishYou(bubble.you); bubble.you = null; }
+  if (who === 'you') {
+    if (!bubble.you) youContext = (lastTutorText + ' ' + (bubble.tutor?.textContent || '')).trim() || youContext;
+    settleHeld(); bubble.tutor = null; lastTutorText = ''; text = cleanYou(text);
+  }
   if (!bubble[who]) {
     bubble[who] = addMsg(who, '');
     if (who === 'tutor' && lastTutorText) { bubble.tutor.hidden = true; held = bubble.tutor; }
@@ -356,6 +439,7 @@ async function start() {
   $('#mistakes').innerHTML = '';
   bubble = {};
   lastTutorText = '';
+  youContext = '';
   held = null;
   nudged = false;
   lastLoud = 0;
@@ -367,9 +451,15 @@ async function start() {
   setStatus('verbinde …');
   $('#startBtn').textContent = '■ Stop';
   $('#startBtn').classList.add('on');
-  tutor = new LiveTutor({ getAuth, profile, mode, voice: P.data.settings.voice, onEvent: handle });
+  tutor = new LiveTutor({ getAuth, profile, mode, voice: P.data.settings.voice, lang: P.data.settings.lang || 'en', onEvent: handle });
+  check = null;
+  earSince = Date.now();
   try {
     await tutor.start();
+    if (earEnabled()) {
+      ear = new JapaneseEar(() => !tutor || tutor.playbackLeft() > 0 || Date.now() - lastPlaying < 500);
+      ear.start();
+    }
   } catch (e) {
     addMsg('note', '⚠️ ' + (/api key/i.test(e.message) ? 'Dein Gemini-Key funktioniert nicht – bitte in den Einstellungen prüfen.' : e.message));
     stop(true);
@@ -382,6 +472,7 @@ function handle(m) {
     case 'level':
       $('#meterFill').style.width = Math.min(100, m.peak * 160) + '%';
       if (m.peak > 0.08) lastLoud = Date.now();
+      if (tutor?.playbackLeft() > 0) lastPlaying = Date.now();
       break;
     case 'status': setStatus('live', true); if (m.text === 'reconnected') addMsg('note', '(Verbindung erneuert)'); break;
     case 'you':
@@ -397,6 +488,12 @@ function handle(m) {
       armQuiet('tutor');
       settleHeld();
       if (bubble.tutor) lastTutorText += ' ' + bubble.tutor.textContent;
+      finishYou(bubble.you);
+      if (check && !check.done) {
+        check.done = true;
+        check.tutorText = lastTutorText;
+        maybeCorrectYuki(check);
+      }
       bubble = {};
       break;
     case 'error': addMsg('note', '⚠️ ' + m.text); break;
@@ -407,14 +504,23 @@ function handle(m) {
     case 'tool': {
       const a = m.args;
       if (m.name === 'log_mistake') {
+        // Already confirmed by the Japanese ear for this utterance → don't record it at all.
+        if (check && check.phrase && !check.done && samePhrase(a.target_romaji, check.phrase)) {
+          check.mistakes.push({ a, undo: () => {}, nodes: [] });
+          break;
+        }
         log.mistakes.push(a);
-        P.logMistake({ lessonId, ...a });
-        addMsg('mistake', `📝 ${a.target_romaji} = ${a.english}${a.tip ? ' · ' + a.tip : ''}`);
+        const undo = P.logMistake({ lessonId, ...a });
+        const note = addMsg('mistake', `📝 ${a.target_romaji} = ${a.english}${a.tip ? ' · ' + a.tip : ''}`);
         const li = document.createElement('li');
         li.innerHTML = '<b></b><span></span>';
         li.querySelector('b').textContent = a.target_romaji;
         li.querySelector('span').textContent = a.english + (a.tip ? ' · ' + a.tip : '');
         $('#mistakes').append(li);
+        if (check && !check.sent) {
+          check.mistakes.push({ a, undo, nodes: [note, li] });
+          maybeCorrectYuki(check);
+        }
       } else if (m.name === 'mark_correct') {
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
@@ -472,6 +578,8 @@ function stop(silent) {
   tutor = null;
   clearQuiet();
   t?.stop();
+  ear?.stop();
+  ear = null;
   if (!silent && started) {
     P.logSession({ mode, minutes: Math.round((Date.now() - started) / 60000), mistakes: log?.mistakes.length || 0 });
     writeRecap();

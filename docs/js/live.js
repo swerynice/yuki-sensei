@@ -5,8 +5,8 @@ import { buildPrompt, toolDeclarations } from './prompt.js';
 
 export class LiveTutor {
   /** getAuth: async () => { apiKey, ephemeral } – own key, or a one-time group token */
-  constructor({ getAuth, profile, mode, voice, onEvent }) {
-    Object.assign(this, { getAuth, profile, mode, voice, emit: onEvent });
+  constructor({ getAuth, profile, mode, voice, lang, onEvent }) {
+    Object.assign(this, { getAuth, profile, mode, voice, lang, emit: onEvent });
     this.ai = null;
     this.session = null;
     this.handle = null;
@@ -21,8 +21,8 @@ export class LiveTutor {
       responseModalities: [Modality.AUDIO],
       systemInstruction: buildPrompt(this.mode, this.profile),
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice || 'Kore' } } },
-      // The student only speaks German, English or Japanese – stops the recogniser from "hearing" Hindi etc.
-      inputAudioTranscription: { languageCodes: ['de-DE', 'en-US', 'ja-JP'] },
+      // Only Japanese + the explanation language the student picked – stops the recogniser from "hearing" Turkish, Hindi etc.
+      inputAudioTranscription: { languageCodes: ['ja-JP', this.lang === 'de' ? 'de-DE' : 'en-US'] },
       outputAudioTranscription: {},
       tools: [{ functionDeclarations: toolDeclarations }],
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800, prefixPaddingMs: 200 } },

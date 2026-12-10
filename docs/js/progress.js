@@ -31,8 +31,15 @@ function addDays(n) {
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 const findCard = (t) => data.cards.find((c) => norm(c.target) === norm(t));
 
+/** Returns an undo function (used when the Japanese ear shows the student was actually right). */
 export function logMistake({ lessonId, target_romaji, english, user_said, tip }) {
   let c = findCard(target_romaji);
+  const before = c ? { ...c } : null;
+  const undo = () => {
+    if (before) Object.assign(c, before);
+    else data.cards = data.cards.filter((x) => x !== c);
+    persist();
+  };
   if (!c) {
     c = { target: target_romaji, english: english || '', lessonId: lessonId ?? null, box: 1, created: today(), mistakes: 0 };
     data.cards.push(c);
@@ -43,6 +50,7 @@ export function logMistake({ lessonId, target_romaji, english, user_said, tip })
   c.tip = tip || c.tip || '';
   c.due = addDays(INTERVALS[1]);
   persist();
+  return undo;
 }
 
 export function markCorrect({ target_romaji }) {

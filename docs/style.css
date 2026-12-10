@@ -81,6 +81,8 @@ header p { margin: 0; max-width: 680px; }
 .msg { padding: 8px 12px; border-radius: 12px; max-width: 80%; line-height: 1.4; }
 .msg.tutor { background: var(--bg); align-self: flex-start; }
 .msg.you { background: var(--accent-soft); align-self: flex-end; }
+.msg.you.snapped::after { content: ' 🎯'; font-size: 12px; opacity: .7; }
+.msg.you[title] { cursor: help; }
 .msg.note { align-self: center; font-size: 13px; color: var(--muted); background: none; }
 .msg.mistake { align-self: center; font-size: 13px; background: #fff6e0; border: 1px solid #f0dca8; }
 .msg.correct { align-self: center; font-size: 13px; background: var(--ok-soft); color: var(--ok); }
