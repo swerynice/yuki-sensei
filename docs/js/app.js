@@ -5,6 +5,7 @@ import { LiveTutor } from './live.js';
 import { buildRecap, openHtml } from './recap.js';
 import { VOICES } from './config.js';
 import { interpret, soundKey, similarity } from './hearing.js';
+import { soundsHint } from './pronounce.js';
 import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
 
 const $ = (s) => document.querySelector(s);
@@ -226,6 +227,13 @@ function fillPhrases(list) {
     li.innerHTML = '<b></b><span></span>';
     li.querySelector('b').textContent = jp;
     li.querySelector('span').textContent = en;
+    const hint = soundsHint(jp);
+    if (hint) {
+      const s = document.createElement('small');
+      s.className = 'sounds';
+      s.textContent = '🔊 klingt wie: ' + hint;
+      li.append(s);
+    }
     ul.append(li);
   }
 }

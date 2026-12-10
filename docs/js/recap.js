@@ -1,4 +1,5 @@
 // "Heute gelernt" sheet: self-contained HTML, stored in the account, printable as PDF (A5).
+import { soundsHint } from './pronounce.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 
@@ -33,7 +34,10 @@ export function buildRecap(r) {
       .filter(([jp], i, a) => a.findIndex(([x]) => x === jp) === i),
   );
   const masteryText = { mastered: '⭐ Gemeistert', good: '✅ Gut', needs_practice: '🔸 Nochmal üben' }[r.mastery] || '';
-  const rows = (list) => `<table>${list.map(([jp, en]) => `<tr><td class="jp">${esc(jp)}</td><td>${esc(en)}</td></tr>`).join('')}</table>`;
+  const rows = (list) => `<table>${list.map(([jp, en]) => {
+    const hint = soundsHint(jp);
+    return `<tr><td class="jp">${esc(jp)}${hint ? `<div class="said">🔊 ${esc(hint)}</div>` : ''}</td><td>${esc(en)}</td></tr>`;
+  }).join('')}</table>`;
 
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(r.title)} – ${nice}</title><style>${css}</style></head><body>
 <button class="print" onclick="print()">📄 Als PDF speichern</button>
