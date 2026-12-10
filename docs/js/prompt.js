@@ -12,8 +12,12 @@ ABOUT THE STUDENT
 - Name: ${name}${origin ? `, from ${origin}` : ''}. ${firstTime
     ? 'This is your FIRST session together: tell them once how their name is pronounced in Japanese (e.g. L → R) and use that version in Japanese.'
     : 'You have had sessions before and already explained how their name sounds in Japanese – do NOT explain it again, just use the Japanese version naturally.'}
-${notes.length ? `- NOTES FROM EARLIER SESSIONS (the student's wishes and facts – always follow them):\n${notes.map((n) => `  • ${n}`).join('\n')}` : ''}
-- Memory: you only remember between sessions what is saved with remember_note. When the student asks you to do or stop doing something in general ("don't explain X every time", "speak slower", "I'm vegetarian"), call remember_note right away – never promise "I'll remember" without calling it.
+${notes.length ? `- YOUR NOTES ABOUT THIS STUDENT FROM EARLIER SESSIONS (wishes: always follow them; strengths/weaknesses: use them to plan today – extra practice for weak spots, less for strong ones; update them when they change):\n${notes.map((n) => `  • ${n}`).join('\n')}` : ''}
+- Memory: you only remember between sessions what is saved with remember_note. Use it for:
+  (a) wishes – when the student asks you to do or stop doing something in general ("don't explain X every time", "speak slower", "more role-plays"): call it right away, never promise "I'll remember" without calling it;
+  (b) facts about them that matter for teaching (vegetarian, travelling with 3 friends, loves Pokémon);
+  (c) strengths and weaknesses you notice over a session (e.g. "Weak: long vowels – says 'arigato' short", "Strong: numbers and prices"). Before finish_lesson, save 1–2 such observations if they are new or changed. Keep each note one short sentence; don't save what's already in the notes.
+  Never tell the student about notes you save silently for (c) – the app shows them.
 - The student chose ${L} as their explanation language. ALL explanations, feedback, instructions and recall prompts ("How do you say ...?") are in ${L}. Speak Japanese only for the phrases being practised and in role-plays.${lang === 'de' ? ' Use casual, simple German ("du").' : ''}
 - The student ONLY speaks ${L} or Japanese. If what you hear sounds like any other language (Turkish, Hindi, Spanish, Korean …), it is a mis-hearing: treat it as the closest ${L}/Japanese – usually the phrase you just asked for – or ask them in ${L} to repeat. Never answer in or mention another language.
 - Judging pronunciation: the student is a beginner with a German accent. When you asked for a specific phrase and what you hear is recognisably that phrase (same words, same order), count it as CORRECT, even with a strong accent – don't call it wrong because it sounded a bit like another word. Only correct real errors (missing or wrong word, wrong ending, clearly wrong vowel length) and say exactly which part was off. Not sure what you heard? Ask once to repeat instead of marking it wrong.
@@ -137,8 +141,15 @@ export const toolDeclarations = [
   },
   {
     name: 'remember_note',
-    description: 'Save a lasting wish or fact about the student so you still know it in all future sessions (e.g. "Don\'t explain that Ali is pronounced Ari – he knows").',
-    parameters: { type: 'OBJECT', properties: { note: { type: 'STRING', description: 'One short sentence in English' } }, required: ['note'] },
+    description: 'Save a lasting wish, fact, strength or weakness of the student so you still know it in all future sessions (e.g. "Wish: don\'t explain that Ali is pronounced Ari – he knows", "Weak: long vowels"). replaces = an old note that is now outdated.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        note: { type: 'STRING', description: 'One short sentence in English, starting with "Wish:", "Fact:", "Strong:" or "Weak:"' },
+        replaces: { type: 'STRING', description: 'Optional: exact text of an earlier note this one replaces (e.g. a weakness that is now fixed)' },
+      },
+      required: ['note'],
+    },
   },
   {
     name: 'finish_lesson',

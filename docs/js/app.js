@@ -561,10 +561,12 @@ function handle(m) {
         }
       } else if (m.name === 'remember_note') {
         const note = String(a.note || '').trim();
-        const notes = (P.data.settings.notes ||= []);
+        let notes = (P.data.settings.notes ||= []);
+        if (a.replaces) notes = P.data.settings.notes = notes.filter((n) => n.trim() !== String(a.replaces).trim());
         if (note && !notes.includes(note)) {
           notes.push(note);
-          if (notes.length > 25) notes.shift();
+          // Keep the list short: drop the oldest strength/weakness first, wishes last.
+          while (notes.length > 40) notes.splice(Math.max(0, notes.findIndex((n) => !/^wish:/i.test(n))), 1);
           P.persist();
         }
         if (note) addMsg('note', '🧠 Yuki merkt sich: ' + note);
