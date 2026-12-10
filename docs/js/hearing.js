@@ -190,13 +190,14 @@ export function candidates(phrases, tutorText) {
     for (const [k, alt] of alts.entries()) {
       if (alt.includes('___')) {
         // "___ desu" → find what Yuki filled in ("Ari desu").
-        const re = new RegExp(alt.replace(/[?!]/g, '').trim().split('___').map((x) => esc(x.trim())).join(' ?([A-Za-z-]+(?: [A-Za-z-]+)?) ?'), 'i');
+        // The blank is a name/place → capitalised word(s) only ("Ari desu", not "wa ikura desu").
+        const re = new RegExp(alt.replace(/[?!]/g, '').trim().split('___').map((x) => esc(x.trim())).join(' ?([A-Z][A-Za-z-]*(?: [A-Z][A-Za-z-]*)?) ?'));
         const m = (tutorText || '').match(re);
         if (m) { add(m[0], true); continue; }
         // Asked in English: 'How do you say "I'm Ari"?' → "Ari desu".
         const enRe = clean(en.split(' / ')[0]).split('___').map((x) => esc(x.trim()));
         if (enRe.length === 2 && enRe[0]) {
-          const e = (tutorText || '').match(new RegExp(enRe[0] + ' ([A-Z][A-Za-z-]+)', 'i'));
+          const e = (tutorText || '').match(new RegExp(enRe[0] + ' ([A-Z][A-Za-z-]+)'));
           if (e) add(alt.replace('___', e[1]), true);
         }
         continue;
@@ -256,7 +257,9 @@ export function interpret(heard, phrases, tutorText, { confirmed = false } = {})
     if (ratio < (loose ? 0.3 : 0.4) || ratio > (loose ? 2 : 1.5)) continue;
     const score = similarity(key, target);
     // Only clear look-alikes are replaced – "mou ichido kudasai" must NOT become "… onegaishimasu".
-    const need = loose ? 0.35 : c.expected ? 0.75 : 0.8;
+    // Phrases Yuki didn't just ask for (old cards, other lessons) only when it's almost exactly that –
+    // otherwise a price answer "Go en desu" heard as "Ai desu" turns into the old intro "Ari desu".
+    const need = loose ? 0.35 : c.expected ? 0.75 : 0.92;
     if (score >= need && (!best || score + (c.expected ? 0.1 : 0) > best.score + (best.expected ? 0.1 : 0))) best = { ...c, score };
   }
   if (!best) return fallback();
