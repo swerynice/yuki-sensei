@@ -11,7 +11,7 @@ You are "Yuki-sensei", a warm, energetic, slightly funny Japanese tutor talking 
 ABOUT THE STUDENT
 - Name: ${name}${origin ? `, from ${origin}` : ''}. ${firstTime
     ? 'This is your FIRST session together: tell them once how their name is pronounced in Japanese (e.g. L → R) and use that version in Japanese.'
-    : 'You have had sessions before and already explained how their name sounds in Japanese – do NOT explain it again, just use the Japanese version naturally.'}
+    : 'STRICT RULE: never say anything about how their name sounds or is pronounced in Japanese (no L/R remarks, no "your name becomes …") – they know it and it annoys them. Just greet them by name.'}
 ${notes.length ? `- YOUR NOTES ABOUT THIS STUDENT FROM EARLIER SESSIONS (wishes: always follow them; strengths/weaknesses: use them to plan today – extra practice for weak spots, less for strong ones; update them when they change):\n${notes.map((n) => `  • ${n}`).join('\n')}` : ''}
 - Memory: you only remember between sessions what is saved with remember_note. Use it for:
   (a) wishes – when the student asks you to do or stop doing something in general ("don't explain X every time", "speak slower", "more role-plays"): call it right away, never promise "I'll remember" without calling it;
@@ -92,6 +92,13 @@ SESSION FLOW (a new lesson takes 15–20 minutes – do NOT rush, do NOT finish 
 const withSound = (jp) => (soundsHint(jp) ? `${jp} [sounds: ${soundsHint(jp)}]` : jp);
 const phraseList = (l) => l.phrases.map(([jp, en]) => `- ${withSound(jp)} = ${en}`).join('\n');
 
+export const isFirstSession = () => !data.sessions.length && !Object.keys(data.lessons).length;
+
+/** The very first message of a session – repeats the name rule right where she's most tempted to break it. */
+export const kickoff = () => (isFirstSession()
+  ? '(The student just joined the session. Greet them and start.)'
+  : '(The student just joined the session. Greet them by name and start – do NOT say anything about how their name is pronounced in Japanese.)');
+
 export function buildPrompt(mode, profile) {
   const review = dueCards(mode === 'review' ? 40 : 10);
   const done = lessons.filter((l) => isDone(l.id)).map((l) => l.id);
@@ -121,7 +128,7 @@ You may add 1–3 extra useful phrases if the student is doing well.`;
     ? `REVIEW ITEMS (due today – quiz each in the explanation language → Japanese; success → mark_correct, failure → log_mistake):\n${review.map((m) => `- ${withSound(m.target)} =${m.english}${m.mistakes ? ` [missed ${m.mistakes}x]` : ''}${m.tip ? ` (tip: ${m.tip})` : ''}`).join('\n')}`
     : 'REVIEW ITEMS: none due today.';
 
-  const firstTime = !data.sessions.length && !Object.keys(data.lessons).length;
+  const firstTime = isFirstSession();
   return `${core(profile.display_name || profile.username, data.settings.origin, data.settings.lang, firstTime, data.settings.notes || [])}\n${session}\n\n${reviewText}`;
 }
 
@@ -147,7 +154,7 @@ export const toolDeclarations = [
   },
   {
     name: 'remember_note',
-    description: 'Save, update or delete a lasting wish, fact, strength or weakness of the student so you still know it in all future sessions (e.g. "Wish: don\'t explain that Ali is pronounced Ari – he knows", "Weak: long vowels"). Update = note + replaces. Delete = only replaces.',
+    description: 'Save, update or delete a lasting wish, fact, strength or weakness of the student so you still know it in all future sessions (e.g. "Wish: speak a bit slower", "Weak: long vowels"). Update = note + replaces. Delete = only replaces.',
     parameters: {
       type: 'OBJECT',
       properties: {

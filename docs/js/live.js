@@ -1,7 +1,7 @@
 // Gemini Live session in the browser: mic → Gemini, Gemini audio → speakers, tool calls → progress.
 import { GoogleGenAI, Modality } from '../vendor/genai.js';
 import { GEMINI_MODEL } from './config.js';
-import { buildPrompt, toolDeclarations } from './prompt.js';
+import { buildPrompt, toolDeclarations, kickoff } from './prompt.js';
 
 export class LiveTutor {
   /** getAuth: async () => { apiKey, ephemeral } – own key, or a one-time group token */
@@ -53,7 +53,7 @@ export class LiveTutor {
 
     await this.connect(false);
     this.session.sendClientContent({
-      turns: [{ role: 'user', parts: [{ text: '(The student just joined the session. Greet them and start.)' }] }],
+      turns: [{ role: 'user', parts: [{ text: kickoff() }] }],
       turnComplete: true,
     });
   }

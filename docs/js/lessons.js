@@ -32,7 +32,7 @@ export const lessons = [
   {
     id: 2, phase: 1, title: 'Introducing Yourself',
     scenario: 'You meet a Japanese person at a bar. Introduce yourself: name, where you are from, that you speak a little Japanese.',
-    grammar: 'X wa Y desu = "X is Y". wa marks the topic. Japanese has no L – names with L use R (Ali → "Ari").',
+    grammar: 'X wa Y desu = "X is Y". wa marks the topic.',
     phrases: [
       ['hajimemashite', 'nice to meet you (first time)'],
       ['___ desu', "I'm ___ (your name)"],
