@@ -331,7 +331,11 @@ function applyHearing(el, from, c) {
   let r = interpret(raw, pool, youContext);
   let heardByEar = '';
   // Second ear (Japanese only): one of its guesses sounds like the phrase Yuki expects → trust it.
-  for (const entry of ear ? ear.since(from) : []) {
+  // Only the student's latest utterance counts (not e.g. an earlier "konnichiwa" back to Yuki's greeting):
+  // the newest ear chunk plus chunks that started right before it.
+  const chunks = ear ? ear.since(from) : [];
+  const newest = chunks.length ? Math.max(...chunks.map((x) => x.onset)) : 0;
+  for (const entry of chunks.filter((x) => x.onset >= newest - 2500)) {
     for (const alt of entry.alts) {
       const e = interpret(alt, pool, youContext);
       if (e.snapped && e.expected && (!r.snapped || !r.expected || e.score > r.score)) { r = e; heardByEar = alt; }

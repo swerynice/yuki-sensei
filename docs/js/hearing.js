@@ -78,7 +78,8 @@ export function toRomaji(text) {
     out += ch;
     i++;
   }
-  return out;
+  // は as the particle "wa" in the fixed greetings
+  return out.replace(/(konnichi|konban)ha/g, '$1wa');
 }
 
 /** Rough "how it sounds" key: same for "desu"/"des", "ou"/"o", "shi"/"si", "tte"/"te", "l"/"r" … */
@@ -148,7 +149,9 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function candidates(phrases, tutorText) {
   const tutor = ' ' + (tutorText || '').toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ') + ' ';
-  const tutorRomaji = ' ' + soundKey(tutorText || '') + ' ';
+  // "Mentioned" only counts near the end (her question) – not "Konnichiwa, Ali!" at the start of a long turn.
+  const tail = (tutorText || '').split(/(?<=[.!?])\s+/).slice(-2).join(' ');
+  const tutorRomaji = ' ' + soundKey(tail) + ' ';
   const list = [];
   const add = (text, expected) => {
     text = clean(text);
@@ -160,8 +163,15 @@ export function candidates(phrases, tutorText) {
     else list.push({ text, key, expected });
   };
 
+  const quoted = (w) => new RegExp(`["“„']${esc(w)}["”“']`, 'i').test(tutorText || '');
   for (const [jp, en] of phrases) {
-    for (const alt of jp.split(' / ')) {
+    const alts = jp.split(' / ');
+    // "hai / iie" asked together ("yes" and "no") → the student may say both: "hai, iie".
+    if (alts.length > 1 && !jp.includes('___')) {
+      const ens = en.split(' / ').map(englishKey);
+      add(alts.join(', '), ens.length > 1 && ens.every((e) => quoted(e) || (e.length > 3 && tutor.includes(' ' + e + ' '))));
+    }
+    for (const [k, alt] of alts.entries()) {
       if (alt.includes('___')) {
         // "___ desu" → find what Yuki filled in ("Ari desu").
         const re = new RegExp(alt.replace(/[?!]/g, '').trim().split('___').map((x) => esc(x.trim())).join(' ?([A-Za-z-]+(?: [A-Za-z-]+)?) ?'), 'i');
@@ -175,9 +185,10 @@ export function candidates(phrases, tutorText) {
         }
         continue;
       }
-      const meaning = englishKey(en.split(' / ')[0]);
+      const meanings = en.split(' / ');
+      const meaning = englishKey(meanings[alts.length === meanings.length ? k : 0]);
       const mentioned = tutorRomaji.includes(soundKey(alt)) && soundKey(alt).length > 3;
-      const asked = meaning.length > 3 && tutor.includes(' ' + meaning + ' ');
+      const asked = (meaning.length > 3 && tutor.includes(' ' + meaning + ' ')) || (meaning.length > 1 && quoted(meaning));
       add(alt, mentioned || asked);
     }
   }
@@ -211,7 +222,8 @@ export function interpret(heard, phrases, tutorText) {
   for (const c of candidates(phrases, tutorText)) {
     const target = cut ? c.key.slice(0, Math.max(key.length + 1, 3)) : c.key;
     const ratio = key.length / target.length;
-    if (ratio < 0.4 || ratio > 2.2) continue;
+    // Much longer than the phrase = they said more than that (e.g. "konnichiwa, hai, iie") – don't cut it down.
+    if (ratio < 0.4 || ratio > 1.5) continue;
     const score = similarity(key, target);
     const need = c.expected ? 0.5 : 0.72;
     if (score >= need && (!best || score + (c.expected ? 0.1 : 0) > best.score + (best.expected ? 0.1 : 0))) best = { ...c, score };
