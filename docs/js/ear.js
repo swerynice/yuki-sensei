@@ -35,8 +35,26 @@ export class JapaneseEar {
     this.open();
   }
 
+  /**
+   * While Yuki speaks the ear is switched OFF completely (not just ignored): the Japanese recogniser can
+   * deliver her "Konnichiwa" seconds later, after she's done, and it would look like the student said it.
+   */
+  pause() {
+    if (this.paused || !this.running) return;
+    this.paused = true;
+    clearTimeout(this.reopenTimer);
+    try { this.rec?.abort(); } catch {}
+    this.rec = null;
+  }
+
+  resume() {
+    if (!this.paused || !this.running) return;
+    this.paused = false;
+    this.open();
+  }
+
   open() {
-    if (!this.running) return;
+    if (!this.running || this.paused) return;
     const rec = new SR();
     rec.lang = 'ja-JP';
     rec.continuous = true;
@@ -44,6 +62,7 @@ export class JapaneseEar {
     rec.maxAlternatives = 5;
     this.byIndex = new Map();
     rec.onresult = (e) => {
+      if (this.rec !== rec) return; // late result from a recogniser that was switched off
       this.failures = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
@@ -67,9 +86,9 @@ export class JapaneseEar {
     };
     // Chrome ends recognition after a while of silence – just reopen it (with a pause if it keeps failing).
     rec.onend = () => {
-      if (!this.running) return;
+      if (!this.running || this.paused || this.rec !== rec) return;
       if (this.failures > 5) { this.running = false; return; }
-      setTimeout(() => this.open(), this.failures ? 1000 * this.failures : 100);
+      this.reopenTimer = setTimeout(() => this.open(), this.failures ? 1000 * this.failures : 100);
     };
     try { rec.start(); this.rec = rec; } catch { this.running = false; }
   }

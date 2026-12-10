@@ -485,6 +485,11 @@ function handle(m) {
       $('#meterFill').style.width = Math.min(100, m.peak * 160) + '%';
       if (m.peak > 0.08) lastLoud = Date.now();
       if (tutor?.playbackLeft() > 0) lastPlaying = Date.now();
+      // Japanese ear: off while Yuki is audible (+ a short echo tail), back on when she's done.
+      if (ear && tutor) {
+        if (Date.now() - lastPlaying < 400) ear.pause();
+        else ear.resume();
+      }
       break;
     case 'status': setStatus('live', true); if (m.text === 'reconnected') addMsg('note', '(Verbindung erneuert)'); break;
     case 'you':
