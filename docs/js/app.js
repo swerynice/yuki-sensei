@@ -4,8 +4,8 @@ import * as P from './progress.js';
 import { LiveTutor } from './live.js';
 import { buildRecap, openHtml } from './recap.js';
 import { VOICES } from './config.js';
-import { interpret, soundKey, similarity } from './hearing.js';
-import { soundsHint } from './pronounce.js';
+import { interpret, soundKey, similarity, candidates, saysExactly } from './hearing.js';
+import { soundsHint, sounds } from './pronounce.js';
 import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
 
 const $ = (s) => document.querySelector(s);
@@ -350,7 +350,7 @@ function finishYou(el) {
 const POSITIVE = /^\W*(spot on|perfect|great|excellent|correct|exactly|yes|right|nice|good job|well done|you('ve)? got it|sugoi|subarashii|kanpeki|yoku dekimashita|genau|richtig|super|sehr gut|perfekt|klasse|stark|top)\b/i;
 function confirmDisplay(c) {
   const el = c.el;
-  if (!el || el.dataset.ear || !el.isConnected) return;
+  if (!el || !el.isConnected) return;
   const raw = el.dataset.raw;
   if (c.marked.length) {
     const text = c.marked.join(', ');
@@ -361,7 +361,15 @@ function confirmDisplay(c) {
     }
     return;
   }
-  if (!POSITIVE.test(c.tutorText.trim()) || NEGATIVE.test(c.tutorText)) return;
+  if (NEGATIVE.test(c.tutorText) && !c.phrase) {
+    // Yuki says it wasn't right → don't pretend it was: show what was really heard.
+    if (el.classList.contains('snapped') && el.dataset.faithful) {
+      el.textContent = el.dataset.faithful;
+      el.classList.remove('snapped');
+    }
+    return;
+  }
+  if (!POSITIVE.test(c.tutorText.trim())) return;
   applyHearing(el, c.from, c, { confirmed: true });
 }
 
@@ -376,20 +384,31 @@ function applyHearing(el, from, c, opts = {}) {
   // the newest ear chunk plus chunks that started right before it.
   const chunks = ear ? ear.since(from) : [];
   const newest = chunks.length ? Math.max(...chunks.map((x) => x.onset)) : 0;
-  for (const entry of chunks.filter((x) => x.onset >= newest - 2500)) {
+  const latest = chunks.filter((x) => x.onset >= newest - 2500);
+  const earText = latest.map((x) => x.alts[0]).filter(Boolean).join(' ');
+  for (const entry of latest) {
     for (const alt of entry.alts) {
       const e = interpret(alt, pool, youContext);
       if (e.snapped && e.expected && (!r.snapped || !r.expected || e.score > r.score)) { r = e; heardByEar = alt; }
     }
   }
+  // What was really heard, as honestly as possible: the ear's Japanese guess in romaji, else Gemini's text.
   // Letters German/English don't have ("marş") = the recogniser drifted into another language.
-  if (!r.snapped && !r.romaji) r = { text: raw.normalize('NFD').replace(/(?<![aou])[̀-ͯ]/g, '').normalize('NFC').replace(/ı/g, 'i') };
-  if (heardByEar) {
-    el.dataset.ear = '1';
-    el.title = `Japanisch-Ohr hat verstanden: ${heardByEar}\nGemini hat verstanden: ${raw}`;
-    // Near-exact match with the expected phrase = the student said it right, whatever Yuki thinks.
-    if (r.score >= 0.9) { c.phrase = r.text; maybeCorrectYuki(c); }
-  } else if (r.text !== raw) el.title = 'Spracherkennung hat verstanden: ' + raw;
+  const earRomaji = earText ? interpret(earText, [], '') : null;
+  el.dataset.faithful = earRomaji?.romaji ? earRomaji.text : raw.normalize('NFD').replace(/(?<![aou])[̀-ͯ]/g, '').normalize('NFC').replace(/ı/g, 'i');
+  if (!r.snapped && !r.romaji) r = { text: el.dataset.faithful };
+
+  // Exactly the expected phrase (ear or Gemini transcript, not just "similar") = the student said it right,
+  // whatever Yuki thinks → she gets corrected if she said "almost".
+  if (!c.phrase) {
+    for (const cand of candidates(pool, youContext).filter((x) => x.expected)) {
+      const src = [raw, ...latest.flatMap((x) => x.alts)].find((h) => saysExactly(h, cand.text, sounds(cand.text)));
+      if (src) { c.phrase = cand.text; c.source = src === raw ? 'transcript' : 'ear'; break; }
+    }
+    if (c.phrase) maybeCorrectYuki(c);
+  }
+  if (heardByEar) el.dataset.ear = '1';
+  el.title = [earText && `Japanisch-Ohr hat verstanden: ${earText}`, `Gemini hat verstanden: ${raw}`].filter(Boolean).join('\n');
   if (r.text === el.textContent) return;
   el.textContent = r.text;
   if (r.snapped) el.classList.add('snapped');
@@ -409,8 +428,9 @@ function maybeCorrectYuki(c) {
     log.mistakes = log.mistakes.filter((x) => x !== m.a);
     m.nodes.forEach((n) => n.remove());
   }
-  addMsg('correct', `🎌 Japanisch-Ohr: „${c.phrase}“ war richtig!`);
-  tutor.sendText(`(Speech check: a second speech recogniser that listens ONLY for Japanese clearly heard the student say "${c.phrase}" – exactly the phrase you asked for. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
+  if (c.el?.isConnected) { c.el.textContent = c.phrase; c.el.classList.add('snapped'); }
+  addMsg('correct', `🎌 ${c.source === 'ear' ? 'Japanisch-Ohr' : 'Spracherkennung'}: „${c.phrase}“ war richtig!`);
+  tutor.sendText(`(Speech check: ${c.source === 'ear' ? 'a second speech recogniser that listens ONLY for Japanese' : 'the speech recogniser'} clearly heard the student say "${c.phrase}" – exactly the phrase you asked for, word for word. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
 }
 
 // Gemini sometimes sends a stray second tutor message right after a turn that just repeats the first
@@ -529,9 +549,10 @@ function handle(m) {
       $('#meterFill').style.width = Math.min(100, m.peak * 160) + '%';
       if (m.peak > 0.08) lastLoud = Date.now();
       if (tutor?.playbackLeft() > 0) lastPlaying = Date.now();
-      // Japanese ear: off while Yuki is audible (+ a short echo tail), back on when she's done.
+      // Japanese ear: off while Yuki is audible, back on the moment she's done (it needs a few hundred ms to
+      // start, and the student often answers right away – the old 400 ms tail cut off their first word).
       if (ear && tutor) {
-        if (Date.now() - lastPlaying < 400) ear.pause();
+        if (tutor.playbackLeft() > 0) ear.pause();
         else ear.resume();
       }
       break;

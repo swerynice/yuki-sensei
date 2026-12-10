@@ -102,6 +102,22 @@ export function soundKey(text) {
 const CLOSE = ['rd', 'rl', 'dz', 'tz', 'hw', 'bp', 'bm', 'gk', 'dt', 'sz', 'mn', 'ie', 'ou', 'ao', 'ea', 'yi'];
 const close = (a, b) => CLOSE.includes(a + b) || CLOSE.includes(b + a);
 
+/**
+ * Strict comparison key: only spelling variants that sound identical are merged (ou/oo → o, ei → e, uu → u,
+ * whispered vowels like kimash'ta). Double consonants and different words stay different (kaite ≠ kaette).
+ */
+export function strictKey(text) {
+  return toRomaji(text).toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z']/g, '')
+    .replace(/ou|oo/g, 'o').replace(/ei/g, 'e').replace(/uu/g, 'u');
+}
+/** True if `heard` is exactly `phrase` (also accepting the natural whispered-vowel versions). */
+export function saysExactly(heard, phrase, naturalForm) {
+  const h = strictKey(heard).replace(/'/g, '');
+  return !!h && (h === strictKey(phrase) || (naturalForm && h === strictKey(naturalForm).replace(/'/g, '')));
+}
+
 /** 0..1 similarity of two sound keys. "*" (unknown kanji) in `a` can stand for 0–4 sounds. */
 export function similarity(a, b) {
   if (!a || !b) return 0;
@@ -239,7 +255,8 @@ export function interpret(heard, phrases, tutorText, { confirmed = false } = {})
     // Much longer than the phrase = they said more than that (e.g. "konnichiwa, hai, iie") – don't cut it down.
     if (ratio < (loose ? 0.3 : 0.4) || ratio > (loose ? 2 : 1.5)) continue;
     const score = similarity(key, target);
-    const need = loose ? 0.35 : c.expected ? 0.5 : 0.72;
+    // Only clear look-alikes are replaced – "mou ichido kudasai" must NOT become "… onegaishimasu".
+    const need = loose ? 0.35 : c.expected ? 0.75 : 0.8;
     if (score >= need && (!best || score + (c.expected ? 0.1 : 0) > best.score + (best.expected ? 0.1 : 0))) best = { ...c, score };
   }
   if (!best) return fallback();
