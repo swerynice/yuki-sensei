@@ -115,7 +115,7 @@ export function buildPrompt(mode, profile) {
     session = `TODAY: FREE CONVERSATION. Simple, slow conversation in Japanese at the student's level (lessons completed: ${done.join(', ') || 'none'}). Topics: their trip, food, games, Pokémon, daily life. Help in their explanation language when stuck, log mistakes. Call finish_lesson when they stop.`;
   } else {
     const lesson = getLesson(mode) || lessons[0];
-    const prev = lessons.filter((l) => l.id < lesson.id).slice(-2);
+    const prev = lesson.weave ? lesson.weave.map(getLesson).filter(Boolean) : lessons.filter((l) => l.id < lesson.id).slice(-2);
     session = `TODAY: LESSON ${lesson.id} – "${lesson.title}"
 Scenario for the role-play: ${lesson.scenario}
 Grammar idea (1–2 sentences when it fits): ${lesson.grammar}

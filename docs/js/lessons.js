@@ -9,6 +9,7 @@ export const phases = [
   { id: 4, title: 'Shopping & Hobbies', target: 'Jun – Jul 2027' },
   { id: 5, title: 'Talking with People', target: 'Aug – Sep 2027' },
   { id: 6, title: 'Emergencies & Final Prep', target: 'Sep – Oct 2027' },
+  { id: 7, title: 'Bonus: Bar & Friends', target: 'anytime (bonus chapter)' },
 ];
 
 export const lessons = [
@@ -345,6 +346,47 @@ export const lessons = [
     scenario: 'A full role-play mixing everything: hotel → train → lunch with allergies → Pokémon Center → izakaya with locals.',
     grammar: 'No new grammar — speed and confidence.',
     phrases: [],
+  },
+
+  // ───────── Phase 7: Bonus – Bar & Friends (open anytime) ─────────
+  {
+    id: 25, phase: 7, title: 'At the Bar: Drinks & Spirits',
+    scenario: 'Night out in a small bar in Golden Gai. Ask what drinks they have, order a highball, ask about whisky and sake, say how you want it served, and order another round.',
+    grammar: 'X de = "in the X way": rokku de (on the rocks), mizuwari de (with water). okawari = another one / refill. tsuyoi = strong, yowai = weak.',
+    weave: [8, 21],
+    phrases: [
+      ['o-nomimono wa nani ga arimasu ka?', 'what drinks do you have?'],
+      ['haibooru o hitotsu kudasai', 'one highball, please'],
+      ['uisukii wa nani ga arimasu ka?', 'what whisky do you have?'],
+      ['rokku de / mizuwari de / sutoreeto de', 'on the rocks / with water / straight'],
+      ['osusume no nihonshu wa arimasu ka?', 'do you have a sake you recommend?'],
+      ['karakuchi / amakuchi', 'dry / sweet (sake, drinks)'],
+      ['umeshu / shouchuu', 'plum wine / shochu (Japanese spirit)'],
+      ['kore wa tsuyoi desu ka?', 'is this strong?'],
+      ['okawari onegaishimasu', 'another one, please'],
+      ['nomihoudai wa arimasu ka?', 'do you have all-you-can-drink?'],
+      ['raasuto oodaa desu', '(staff) last order'],
+      ['chotto yotte imasu', "I'm a little drunk"],
+    ],
+  },
+  {
+    id: 26, phase: 7, title: 'Introducing a Friend',
+    scenario: 'At the bar you met a fun local. Introduce your friend Chris: his name, that he is your best friend, that he is a bit shy at first but actually a funny guy, and what he likes.',
+    grammar: 'kochira wa X desu = "this is X" (polite way to present someone). mo = also (Kurisu mo = Chris too). In Japanese you usually use the name instead of "he/she".',
+    weave: [2, 21],
+    phrases: [
+      ['shoukai shimasu', 'let me introduce (someone)'],
+      ['kochira wa ___ desu', 'this is ___'],
+      ['kochira wa Kurisu desu', 'this is Chris'],
+      ['watashi no shinyuu desu', "he's my best friend"],
+      ['shigoto no douryou desu', "he's a colleague from work"],
+      ['Kurisu wa chotto hitomishiri desu', 'Chris is a bit shy (with new people)'],
+      ['demo hontou wa omoshiroi hito desu', "but actually he's a really funny guy"],
+      ['Kurisu mo Doitsu kara kimashita', 'Chris also came from Germany'],
+      ['Kurisu wa Nihongo ga hanasemasen', "Chris doesn't speak Japanese"],
+      ['Kurisu wa biiru ga daisuki desu', 'Chris loves beer'],
+      ['Kurisu ni kiite kudasai!', 'go ahead, ask Chris!'],
+    ],
   },
 ];
 
