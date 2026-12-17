@@ -430,7 +430,32 @@ function maybeCorrectYuki(c) {
   }
   if (c.el?.isConnected) { c.el.textContent = c.phrase; c.el.classList.add('snapped'); }
   addMsg('correct', `🎌 ${c.source === 'ear' ? 'Japanisch-Ohr' : 'Spracherkennung'}: „${c.phrase}“ war richtig!`);
-  tutor.sendText(`(Speech check: ${c.source === 'ear' ? 'a second speech recogniser that listens ONLY for Japanese' : 'the speech recogniser'} clearly heard the student say "${c.phrase}" – exactly the phrase you asked for, word for word. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
+  // Only while it is still about the latest answer – once the student is on the next question, an old
+  // "that was right" makes Yuki talk about a phrase from turns ago.
+  tellYuki(() => check === c && !bubble.you, `(Speech check: ${c.source === 'ear' ? 'a second speech recogniser that listens ONLY for Japanese' : 'the speech recogniser'} clearly heard the student say "${c.phrase}" – exactly the phrase you asked for, word for word. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
+}
+
+// Notes from the app to Yuki go out only when she is completely quiet (not generating, nothing left
+// to play) and the student isn't talking. A note that lands mid-reply cuts her off; Gemini keeps the
+// unspoken rest of that sentence and later tacks it onto an unrelated turn ("How do you say 1–5? …,
+// it's ryokou de kimashita. Try again!").
+let yukiBusy = 0; // time Yuki started her current reply, 0 = idle
+let tellQueue = null;
+let tellTimer = null;
+const yukiIdle = () => (!yukiBusy || Date.now() - yukiBusy > 20000) && tutor.playbackLeft() < 0.2 && Date.now() - lastLoud > 800;
+function tellYuki(stillValid, text) {
+  tellQueue = { stillValid, text };
+  flushTell();
+}
+function flushTell() {
+  clearTimeout(tellTimer);
+  if (!tellQueue || !tutor) return (tellQueue = null);
+  if (!yukiIdle()) { tellTimer = setTimeout(flushTell, 300); return; }
+  const { stillValid, text } = tellQueue;
+  tellQueue = null;
+  if (!stillValid()) return;
+  yukiBusy = Date.now();
+  tutor.sendText(text);
 }
 
 // Gemini sometimes sends a stray second tutor message right after a turn that just repeats the first
@@ -489,7 +514,8 @@ function armQuiet(kind) {
   const wait = (kind === 'student' ? QUIET_AFTER_STUDENT : QUIET_AFTER_TUTOR) + tutor.playbackLeft() * 1000;
   quietTimer = setTimeout(() => {
     if (!tutor || nudged) return;
-    if (Date.now() - lastLoud < 2500 || tutor.playbackLeft() > 0.2) return armQuiet(kind); // still talking/playing
+    // still talking/playing, or Yuki is mid-reply (e.g. silently calling a tool) – a note now would cut her off
+    if (Date.now() - lastLoud < 2500 || tutor.playbackLeft() > 0.2 || (yukiBusy && Date.now() - yukiBusy < 20000)) return armQuiet(kind);
     nudged = true;
     let said = '';
     if (kind === 'student' && bubble.you) { finishYou(bubble.you); said = bubble.you.textContent.trim(); }
@@ -519,6 +545,8 @@ async function start() {
   held = null;
   nudged = false;
   lastLoud = 0;
+  yukiBusy = 0;
+  tellQueue = null;
   log = {
     mistakes: [], corrects: [], finish: null, recapDone: false,
     reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
@@ -563,9 +591,10 @@ function handle(m) {
       // A late transcript chunk right after Yuki's turn belongs to speech she already answered.
       armQuiet(Date.now() - lastTutorDone < 1500 ? 'tutor' : 'student');
       break;
-    case 'tutor': appendStream('tutor', m.text); clearQuiet(); break;
+    case 'tutor': yukiBusy ||= Date.now(); appendStream('tutor', m.text); clearQuiet(); break;
     case 'interrupted': bubble.tutor = null; break;
     case 'turn_complete':
+      yukiBusy = 0;
       lastTutorDone = Date.now();
       armQuiet('tutor');
       settleHeld();
@@ -586,6 +615,7 @@ function handle(m) {
       stop();
       break;
     case 'tool': {
+      yukiBusy ||= Date.now();
       const a = m.args;
       // A tool call can come before any spoken reply – it belongs to the student's last utterance.
       if (bubble.you) { finishYou(bubble.you); bubble.you = null; }
