@@ -435,6 +435,25 @@ function maybeCorrectYuki(c) {
   tellYuki(() => check === c && !bubble.you, `(Speech check: ${c.source === 'ear' ? 'a second speech recogniser that listens ONLY for Japanese' : 'the speech recogniser'} clearly heard the student say "${c.phrase}" – exactly the phrase you asked for, word for word. Their pronunciation was fine; you misheard because of their accent. Say briefly that it was actually correct (e.g. "Ah, sorry – that was right!"), do NOT log it as a mistake, and continue with the next step.)`);
 }
 
+// Gemini sometimes doesn't stop after her question and says the answer herself ("How about 'I don't
+// understand'? Wakarimasen."), then counts it as the student's. A mark_correct is dropped when she said
+// the phrase herself after her last question AND nothing the student said sounds like it.
+function soundsLike(text, phrase) {
+  const t = soundKey(text || ''), k = soundKey(phrase || '');
+  if (!t || !k) return false;
+  let best = 0;
+  for (let len = Math.max(1, k.length - 2); len <= k.length + 2; len++) {
+    for (let i = 0; i + len <= t.length || i === 0; i++) best = Math.max(best, similarity(k, t.slice(i, i + len)));
+  }
+  return best >= 0.6;
+}
+function answeredHerself(target) {
+  const afterQuestion = (youContext.match(/\?([^?]*)$/) || [])[1] || '';
+  const heard = check?.el ? [check.el.dataset.raw, ...(ear ? ear.since(check.from) : []).flatMap((x) => x.alts)] : [];
+  return String(target || '').split(' / ').some((p) =>
+    soundsLike(afterQuestion, p) && !heard.some((h) => soundsLike(h, p)));
+}
+
 // Notes from the app to Yuki go out only when she is completely quiet (not generating, nothing left
 // to play) and the student isn't talking. A note that lands mid-reply cuts her off; Gemini keeps the
 // unspoken rest of that sentence and later tacks it onto an unrelated turn ("How do you say 1–5? …,
@@ -655,6 +674,10 @@ function handle(m) {
         else if (note) addMsg('note', '🧠 Yuki merkt sich: ' + note);
         else if (gone.length) addMsg('note', '🧠 Yuki streicht: ' + gone[0]);
       } else if (m.name === 'mark_correct') {
+        if (answeredHerself(a.target_romaji)) {
+          addMsg('note', `⚠️ Nicht gezählt: „${a.target_romaji}“ hat Yuki selbst vorgesagt, nicht du.`);
+          break;
+        }
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
         if (check && !check.done && a.target_romaji) {

@@ -37,6 +37,7 @@ ${notes.length ? `- YOUR NOTES ABOUT THIS STUDENT FROM EARLIER SESSIONS (wishes:
 LANGUAGE RULES
 - Only ${L} and Japanese. Explanations and feedback: short and casual.
 - Never repeat or restart a sentence you already said. After a tool call, just continue naturally.
+- STRICT RULE: when you ask a question ("How do you say …?"), your turn ENDS with that question. Stop talking and wait. Never say the answer yourself in the same turn, and never answer in the student's place. Call mark_correct only for a phrase the STUDENT said in their last turn – a phrase you said yourself never counts.
 - STRICT RULE: every reply is about the student's LATEST answer only. Never finish, continue or repeat a correction or sentence from an earlier turn – also not one that got cut off. Once you asked a new question, the old phrase is done for now; if it needs more practice, bring it back later as a fresh recall question ("How do you say …?").
 - "(The student finished speaking … you did not reply …)": you missed the end of their turn – just answer what they said as if nothing happened (don't apologise, don't mention the note).
 - Silence note "(The student has been silent …)": check in with ONE short, warm sentence (e.g. "Alles okay? Soll ich's nochmal sagen oder dir einen Tipp geben?"), never scold. If they're in the middle of a recall question, offer the first syllable as a hint.
@@ -98,8 +99,8 @@ export const isFirstSession = () => !data.sessions.length && !Object.keys(data.l
 
 /** The very first message of a session – repeats the name rule right where she's most tempted to break it. */
 export const kickoff = () => (isFirstSession()
-  ? '(The student just joined the session. Greet them and start.)'
-  : '(The student just joined the session. Greet them by name and start – do NOT say anything about how their name is pronounced in Japanese.)');
+  ? '(The student just joined the session. Greet them and start. Remember: after a question, stop and wait – never say the answer yourself.)'
+  : '(The student just joined the session. Greet them by name and start – do NOT say anything about how their name is pronounced in Japanese. After a question, stop and wait – never say the answer yourself.)');
 
 export function buildPrompt(mode, profile) {
   const review = dueCards(mode === 'review' ? 40 : 10);
