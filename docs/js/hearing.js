@@ -3,6 +3,8 @@
 // fine; only the on-screen text is wrong. Here we compare how the recognised text SOUNDS with the phrases
 // Yuki is expecting right now, and if it's close enough we show the expected phrase instead.
 
+import { sounds } from './pronounce.js';
+
 // ───── kana → romaji ─────
 const KANA = {
   あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o', か: 'ka', き: 'ki', く: 'ku', け: 'ke', こ: 'ko',
@@ -112,10 +114,17 @@ export function strictKey(text) {
     .replace(/[^a-z']/g, '')
     .replace(/ou|oo/g, 'o').replace(/ei/g, 'e').replace(/uu/g, 'u');
 }
+// A Japanese recogniser "corrects" some lesson phrases into a common phrase that sounds almost the same.
+// When the student was asked for the lesson phrase, these outputs mean they said it right.
+const MISHEARD_AS = {
+  ryokodekimashita: ['よくできました', 'yokudekimashita', 'よく出来ました'],
+};
 /** True if `heard` is exactly `phrase` (also accepting the natural whispered-vowel versions). */
 export function saysExactly(heard, phrase, naturalForm) {
   const h = strictKey(heard).replace(/'/g, '');
-  return !!h && (h === strictKey(phrase) || (naturalForm && h === strictKey(naturalForm).replace(/'/g, '')));
+  if (!h) return false;
+  if (h === strictKey(phrase) || (naturalForm && h === strictKey(naturalForm).replace(/'/g, ''))) return true;
+  return (MISHEARD_AS[strictKey(phrase)] || []).some((m) => strictKey(m) === h);
 }
 
 /** 0..1 similarity of two sound keys. "*" (unknown kanji) in `a` can stand for 0–4 sounds. */
@@ -204,7 +213,8 @@ export function candidates(phrases, tutorText) {
       }
       const meanings = en.split(' / ');
       const meaning = englishKey(meanings[alts.length === meanings.length ? k : 0]);
-      const mentioned = tutorRomaji.includes(soundKey(alt)) && soundKey(alt).length > 3;
+      // Yuki often writes the natural whispered form ("ryokō de kimash'ta") – that counts as mentioning it too.
+      const mentioned = [alt, sounds(alt)].some((f) => soundKey(f).length > 3 && tutorRomaji.includes(soundKey(f)));
       const asked = (meaning.length > 3 && tutor.includes(' ' + meaning + ' ')) || (meaning.length > 1 && quoted(meaning));
       add(alt, mentioned || asked);
     }
