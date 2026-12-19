@@ -104,7 +104,9 @@ export class LiveTutor {
     if (msg.toolCall?.functionCalls?.length) {
       const responses = msg.toolCall.functionCalls.map((fc) => {
         this.emit({ type: 'tool', name: fc.name, args: fc.args || {} });
-        return { id: fc.id, name: fc.name, response: { ok: true } };
+        // SILENT: the result only goes into her context. The default (WHEN_IDLE) starts a NEW turn once she
+        // is quiet – after "How do you say …?" + mark_correct she then answered her own question.
+        return { id: fc.id, name: fc.name, scheduling: 'SILENT', response: { ok: true } };
       });
       this.session?.sendToolResponse({ functionResponses: responses });
     }

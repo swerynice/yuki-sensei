@@ -35,6 +35,8 @@ const READINGS = Object.fromEntries(`
 拡張:kakuchou 買:ka 何個:nanko 売り切れ:urikire 両替機:ryougaeki 両替:ryougae 遊:aso 何階:nankai 写真:shashin 撮:to
 凄:sugo 大好き:daisuki 好き:suki 一週間:isshuukan 居:i 二回目:nikaime 趣味:shumi 昨日:kinou 浅草:asakusa
 明日:ashita 京都:kyouto 楽:tano 未だ:mada 乾杯:kanpai 交換:koukan 会:a 頭痛薬:zutsuuyaku 頭:atama 痛:ita 熱:netsu
+可愛い:kawaii 可愛:kawa 高い:takai 安い:yasui 綺麗:kirei 元気:genki 本当:hontou 寒:samu 暑:atsu 怖:kowa 甘:ama 長:naga 早:haya 速:haya
+若:waka 赤:aka 白:shiro 黒:kuro 青:ao 新:atara 古:furu 多:oo 良:yo 悪:waru 静:shizu 狭:sema 広:hiro 重:omo 軽:karu
 薬:kusuri 助:tasu 救急車:kyuukyuusha 呼:yo 反応:hannou 起:o 財布:saifu 交番:kouban 病院:byouin
 何:nan 人:hito 前:mae 名:na 様:sama 方:kata 度:do 番:ban 回:kai 階:kai 個:ko 分:fun 時:ji 本:hon 日:hi 語:go 今:ima
 手:te 紙:kami 考:kanga 女:onna 男:otoko 召:me 上:a 大:oo 小:chii 中:naka 気:ki 元:gen 学:gaku 生:sei 先:saki 国:kuni
@@ -269,7 +271,12 @@ export function interpret(heard, phrases, tutorText, { confirmed = false } = {})
     // Only clear look-alikes are replaced – "mou ichido kudasai" must NOT become "… onegaishimasu".
     // Phrases Yuki didn't just ask for (old cards, other lessons) only when it's almost exactly that –
     // otherwise a price answer "Go en desu" heard as "Ai desu" turns into the old intro "Ari desu".
-    const need = loose ? 0.35 : c.expected ? 0.75 : 0.92;
+    let need = loose ? 0.35 : c.expected ? 0.75 : 0.92;
+    // Several unknown kanji ("**いですね") can stand for almost anything – "可愛いですね" (kawaii) must not
+    // turn into "takai desu ne" and look as if it was recognised right.
+    if (!loose && (key.match(/\*/g) || []).length >= 2) need = Math.max(need, 0.97);
+    // A clean Japanese transcript (all kanji known) is a real, different word – not accent noise like "Adidas".
+    else if (!loose && JAPANESE.test(raw) && !key.includes('*')) need = Math.max(need, 0.88);
     if (score >= need && (!best || score + (c.expected ? 0.1 : 0) > best.score + (best.expected ? 0.1 : 0))) best = { ...c, score };
   }
   if (!best) return fallback();

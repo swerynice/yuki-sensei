@@ -7,6 +7,7 @@ import { VOICES } from './config.js';
 import { interpret, soundKey, similarity, candidates, saysExactly } from './hearing.js';
 import { soundsHint, sounds } from './pronounce.js';
 import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
+import { logEvent, logText, resetLog } from './debuglog.js';
 
 const $ = (s) => document.querySelector(s);
 let profile = null;
@@ -271,6 +272,26 @@ async function showList(title, loader) {
   }
 }
 
+$('#logBtn').onclick = () => showList('🔍 Protokoll der letzten Session', async (body) => {
+  const text = logText();
+  body.innerHTML = '';
+  if (!text) { body.innerHTML = '<p class="muted">Noch nichts aufgezeichnet – starte eine Session.</p>'; return; }
+  const p = document.createElement('p');
+  p.className = 'muted small';
+  p.textContent = 'Kopier das und schick es Claude, wenn Yuki etwas Komisches macht. „Anzeige“ = die App hat deine Sprechblase geändert (mit Grund).';
+  const copy = document.createElement('button');
+  copy.textContent = '📋 Kopieren';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = '✅ Kopiert'; } catch { pre.focus(); }
+  };
+  const pre = document.createElement('textarea');
+  pre.className = 'logbox';
+  pre.readOnly = true;
+  pre.value = text;
+  body.append(p, copy, pre);
+  pre.scrollTop = pre.scrollHeight;
+});
+
 $('#recapsBtn').onclick = () => showList('📄 Meine Lernzettel', async (body) => {
   const list = await api.recaps();
   body.innerHTML = list.length ? '' : '<p class="muted">Noch keine. Nach jeder Session entsteht automatisch einer.</p>';
@@ -314,6 +335,13 @@ function cleanYou(text) {
   return text.replace(OTHER_SCRIPT, ' … ').replace(/(\s*…\s*)+/g, ' … ');
 }
 
+// Every change to the student's bubble goes through here, so the log shows what replaced what and why.
+function setYouText(el, text, why) {
+  if (!el || el.textContent === text) return;
+  logEvent('Anzeige', `„${el.textContent}“ → „${text}“ (${why})`);
+  el.textContent = text;
+}
+
 // What Yuki said right before the student's current utterance – tells us which phrase she expects.
 let youContext = '';
 // Japanese-only second ear, when the guesses were last used, and the check of Yuki's reply to the last utterance.
@@ -336,6 +364,7 @@ function finishYou(el) {
   if (!el || el.dataset.done) return;
   el.dataset.done = '1';
   el.dataset.raw = el.textContent.trim();
+  logEvent('Du (Gemini)', el.dataset.raw);
   const from = earSince;
   earSince = Date.now();
   check = { phrase: '', mistakes: [], marked: [], tutorText: '', done: false, sent: false, el, from };
@@ -355,7 +384,7 @@ function confirmDisplay(c) {
   if (c.marked.length) {
     const text = c.marked.join(', ');
     if (text !== el.textContent) {
-      el.textContent = text;
+      setYouText(el, text, 'Yuki hat diese Phrase als richtig gezählt');
       el.title = `Yuki hat erkannt: ${text}\nSpracherkennung hat verstanden: ${raw}`;
       el.classList.add('snapped');
     }
@@ -364,7 +393,7 @@ function confirmDisplay(c) {
   if (NEGATIVE.test(c.tutorText) && !c.phrase) {
     // Yuki says it wasn't right → don't pretend it was: show what was really heard.
     if (el.classList.contains('snapped') && el.dataset.faithful) {
-      el.textContent = el.dataset.faithful;
+      setYouText(el, el.dataset.faithful, 'Yuki sagt: nicht richtig → zeige, was wirklich erkannt wurde');
       el.classList.remove('snapped');
     }
     return;
@@ -409,8 +438,16 @@ function applyHearing(el, from, c, opts = {}) {
   }
   if (heardByEar) el.dataset.ear = '1';
   el.title = [earText && `Japanisch-Ohr hat verstanden: ${earText}`, `Gemini hat verstanden: ${raw}`].filter(Boolean).join('\n');
+  const earAll = latest.map((x) => x.alts.join(' | ')).filter(Boolean).join(' ‖ ');
+  const sig = raw + '#' + earAll;
+  if (el.dataset.logged !== sig) {
+    el.dataset.logged = sig;
+    logEvent('Ohr', earAll ? `Japanisch-Ohr: ${earAll}` : 'Japanisch-Ohr: (nichts gehört)');
+  }
   if (r.text === el.textContent) return;
-  el.textContent = r.text;
+  setYouText(el, r.text, r.snapped
+    ? `klingt wie erwartete Phrase, Ähnlichkeit ${Math.round((r.score || 0) * 100)} %${heardByEar ? `, laut Japanisch-Ohr („${heardByEar}“)` : ''}`
+    : r.romaji ? 'japanische Schrift in Romaji umgewandelt' : 'zeige, was wirklich erkannt wurde');
   if (r.snapped) el.classList.add('snapped');
 }
 
@@ -428,7 +465,7 @@ function maybeCorrectYuki(c) {
     log.mistakes = log.mistakes.filter((x) => x !== m.a);
     m.nodes.forEach((n) => n.remove());
   }
-  if (c.el?.isConnected) { c.el.textContent = c.phrase; c.el.classList.add('snapped'); }
+  if (c.el?.isConnected) { setYouText(c.el, c.phrase, `Speech-Check: genau die Phrase gehört (${c.source})`); c.el.classList.add('snapped'); }
   addMsg('correct', `🎌 ${c.source === 'ear' ? 'Japanisch-Ohr' : 'Spracherkennung'}: „${c.phrase}“ war richtig!`);
   // Only while it is still about the latest answer – once the student is on the next question, an old
   // "that was right" makes Yuki talk about a phrase from turns ago.
@@ -575,6 +612,10 @@ async function start() {
   $('#startBtn').textContent = '■ Stop';
   $('#startBtn').classList.add('on');
   tutor = new LiveTutor({ getAuth, profile, mode, voice: P.data.settings.voice, lang: P.data.settings.lang || 'en', onEvent: handle });
+  resetLog();
+  logEvent('Start', `Modus: ${mode}`);
+  const send = tutor.sendText.bind(tutor);
+  tutor.sendText = (text, turnComplete) => { logEvent('App → Yuki', text); return send(text, turnComplete); };
   check = null;
   earSince = Date.now();
   try {
@@ -617,7 +658,7 @@ function handle(m) {
       lastTutorDone = Date.now();
       armQuiet('tutor');
       settleHeld();
-      if (bubble.tutor) lastTutorText += ' ' + bubble.tutor.textContent;
+      if (bubble.tutor) { lastTutorText += ' ' + bubble.tutor.textContent; logEvent('Yuki', bubble.tutor.textContent.trim()); }
       finishYou(bubble.you);
       if (ending && Date.now() - ending.at > 1000) finishEnding();
       if (check && !check.done) {
@@ -628,7 +669,7 @@ function handle(m) {
       }
       bubble = {};
       break;
-    case 'error': addMsg('note', '⚠️ ' + m.text); break;
+    case 'error': logEvent('Fehler', m.text); addMsg('note', '⚠️ ' + m.text); break;
     case 'closed':
       addMsg('note', /api key/i.test(m.text) ? '⚠️ Dein Gemini-Key funktioniert nicht – bitte in den Einstellungen prüfen.' : 'Verbindung beendet: ' + m.text);
       stop();
@@ -636,6 +677,7 @@ function handle(m) {
     case 'tool': {
       yukiBusy ||= Date.now();
       const a = m.args;
+      logEvent('Tool', `${m.name} ${JSON.stringify(a)}`);
       // A tool call can come before any spoken reply – it belongs to the student's last utterance.
       if (bubble.you) { finishYou(bubble.you); bubble.you = null; }
       if (m.name === 'log_mistake') {
