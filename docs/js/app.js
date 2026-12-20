@@ -484,6 +484,15 @@ function soundsLike(text, phrase) {
   }
   return best >= 0.6;
 }
+// Hint cards Yuki showed (show_hint). The next answer to that phrase was given WITH help, so a
+// mark_correct for it doesn't count. A hint is used up by its first verdict, or goes stale after 90 s
+// (then the phrase was asked again as a fresh question).
+let hints = [];
+function takeHint(target) {
+  hints = hints.filter((h) => Date.now() - h.at < 90000);
+  const i = hints.findIndex((h) => String(target || '').split(' / ').some((p) => samePhrase(p, h.target)));
+  return i < 0 ? null : hints.splice(i, 1)[0];
+}
 function answeredHerself(target) {
   const afterQuestion = (youContext.match(/\?([^?]*)$/) || [])[1] || '';
   const heard = check?.el ? [check.el.dataset.raw, ...(ear ? ear.since(check.from) : []).flatMap((x) => x.alts)] : [];
@@ -603,6 +612,7 @@ async function start() {
   lastLoud = 0;
   yukiBusy = 0;
   tellQueue = null;
+  hints = [];
   log = {
     mistakes: [], corrects: [], finish: null, recapDone: false,
     reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
@@ -686,6 +696,7 @@ function handle(m) {
           check.mistakes.push({ a, undo: () => {}, nodes: [] });
           break;
         }
+        takeHint(a.target_romaji); // verdict on the hinted answer – the hint is used up
         log.mistakes.push(a);
         const undo = P.logMistake({ lessonId, ...a });
         const note = addMsg('mistake', `📝 ${a.target_romaji} = ${a.english}${a.tip ? ' · ' + a.tip : ''}`);
@@ -698,6 +709,13 @@ function handle(m) {
           check.mistakes.push({ a, undo, nodes: [note, li] });
           maybeCorrectYuki(check);
         }
+      } else if (m.name === 'show_hint') {
+        const text = String(a.hint || '').trim();
+        if (!text) break;
+        hints.push({ target: a.target_romaji || text, at: Date.now() });
+        const card = addMsg('hint', '');
+        card.innerHTML = '<small>💡 Hinweis</small><b></b>';
+        card.querySelector('b').textContent = text;
       } else if (m.name === 'remember_note') {
         const note = String(a.note || '').trim();
         const old = String(a.replaces || '').trim();
@@ -718,6 +736,10 @@ function handle(m) {
       } else if (m.name === 'mark_correct') {
         if (answeredHerself(a.target_romaji)) {
           addMsg('note', `⚠️ Nicht gezählt: „${a.target_romaji}“ hat Yuki selbst vorgesagt, nicht du.`);
+          break;
+        }
+        if (takeHint(a.target_romaji)) {
+          addMsg('note', `💡 Mit Hinweis geschafft: „${a.target_romaji}“ zählt noch nicht als sitzt – kommt nochmal dran.`);
           break;
         }
         log.corrects.push(a.target_romaji);

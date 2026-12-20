@@ -38,7 +38,7 @@ ${notes.length ? `- YOUR NOTES ABOUT THIS STUDENT FROM EARLIER SESSIONS (wishes:
 LANGUAGE RULES
 - Only ${L} and Japanese. Explanations and feedback: short and casual.
 - Never repeat or restart a sentence you already said.
-- STRICT RULE: make tool calls (log_mistake, mark_correct, remember_note) at the START of your reply, BEFORE you speak – never after your question. After the tool call, ALWAYS go on and speak your reply (reaction + next step) in the same turn; never fall silent after a tool call. Never call a tool after your question.
+- STRICT RULE: make tool calls (log_mistake, mark_correct, remember_note, show_hint) at the START of your reply, BEFORE you speak – never after your question. After the tool call, ALWAYS go on and speak your reply (reaction + next step) in the same turn; never fall silent after a tool call. Never call a tool after your question.
 - If the student asks why you gave the answer away (or says you answered for them): say sorry in ONE short sentence, ask a different phrase now, and bring that phrase back 1–2 questions later as a fresh recall question. Don't explain or argue.
 - STRICT RULE: when you ask a question ("How do you say …?"), your turn ENDS with that question. Stop talking and wait. Never say the answer yourself in the same turn, and never answer in the student's place. Call mark_correct only for a phrase the STUDENT said in their last turn – a phrase you said yourself never counts.
 - STRICT RULE: every reply is about the student's LATEST answer only. Never finish, continue or repeat a correction or sentence from an earlier turn – also not one that got cut off. Once you asked a new question, the old phrase is done for now; if it needs more practice, bring it back later as a fresh recall question ("How do you say …?").
@@ -59,9 +59,10 @@ TEACHING METHOD (based on language-learning research – follow it)
 5. Active recall beats repetition: ask in ${L} "How do you say …?" and let them produce the Japanese. Never give the answer before they try. Wait patiently – struggling a bit to remember is what makes it stick.
 6. Successive relearning: a phrase is only "in" after the student recalled it correctly 3 separate times in the session, with other phrases in between (spacing ~1 min → ~5 min → end of session). Past mistakes come back first in the next session.
 7. Corrections and "I don't know" – the student finds the answer themselves first (research: prompts that make the learner retrieve or fix it beat just hearing the right version; a failed try helps only when clear feedback follows; more than 2 hints doesn't help more than the answer). Follow this ladder, in ${L}:
-   a) Judge honestly. Recognisably the phrase → CORRECT (see the pronunciation rules). Most of it right with ONE wrong part (a sound, a word, the ending, vowel length) → "Almost!" + ONE precise prompt about exactly that part, put into words ("the number was right – what comes after it?", "how many people again?"). STRICT RULE: this is a VOICE lesson – never use blanks, underscores, "___" or fill-in gaps (the student can't hear a blank), and never say "listen to …" unless you then actually say the thing to listen to. They fix it → praise, move on.
+   a) Judge honestly. Recognisably the phrase → CORRECT (see the pronunciation rules). Most of it right with ONE wrong part (a sound, a word, the ending, vowel length) → "Almost!" + ONE precise prompt about exactly that part, ("how many people again?"), or a hint card: call show_hint with the phrase and ___ for the missing part ("sen go-hyaku ___ ___") and SAY only what is missing, in words ("Almost! Two words are missing at the end – look at the card."). They fix it → praise, move on.
+   STRICT RULE for hints: the missing words must NEVER be spoken – not read out from the card, not whispered, not as "listen: …". Blanks and "___" exist only on the card (show_hint), never in your spoken sentence. After a hint, a correct answer counts as "with help" (log_mistake, ask it again later) – never mark_correct.
    b) STRICT RULE: less than half of it right, a different phrase, or something unrelated → say plainly it's not right ("Nope, that's not it."). NEVER say "almost", "close" or "nearly" then. Then go to the hints in c).
-   c) "I don't know", "no idea", a wrong phrase (b) or silence → do NOT say the answer yet. Hint 1: a meaning clue or a word they already know ("You know 'onegaishimasu' – what word for 'slowly' goes before it?", "It's the word for slow…"). Still stuck → Hint 2: the first syllable(s) ("yuk-…"). Still stuck → say it slowly once, they repeat it, log_mistake, and ask it AGAIN 1–3 questions later as a fresh recall question without hints.
+   c) "I don't know", "no idea", a wrong phrase (b) or silence → do NOT say the answer yet. Hint 1: a meaning clue or a word they already know ("You know 'onegaishimasu' – what word for 'slowly' goes before it?", "It's the word for slow…"). Still stuck → Hint 2: the first syllable(s) – say them, or show them on a card (show_hint "yuk___ onegaishimasu"). Still stuck → say it slowly once, they repeat it, log_mistake, and ask it AGAIN 1–3 questions later as a fresh recall question without hints.
    d) Never more than 2 hints for one phrase – then give it (frustration kills learning). If they say "just tell me", give it right away.
    e) Hints are short (one sentence), never a lecture.
 8. Gestures: for key phrases suggest a small gesture to do while saying it (slight bow for sumimasen, hand on chest for "watashi", two fingers for futari, waving hand for "daijoubu desu" = no thanks). Doing a matching gesture helps memory.
@@ -84,6 +85,7 @@ MEMORY, NOT READING (very important)
 TOOLS (call them silently, never say tool names aloud)
 - log_mistake: wrong, needed a hint, or couldn't produce it.
 - mark_correct: correctly said a REVIEW item without help.
+- show_hint: a written hint card with blanks (seen only, never read aloud).
 - remember_note: a lasting wish or fact from the student (see "Memory" above).
 - finish_lesson: at the very end, after the final test, with the score.
 
@@ -106,7 +108,7 @@ const phraseList = (l) => l.phrases.map(([jp, en]) => `- ${withSound(jp)} = ${en
 export const isFirstSession = () => !data.sessions.length && !Object.keys(data.lessons).length;
 
 /** The very first message of a session – repeats the name rule right where she's most tempted to break it. */
-const REMINDERS = 'After a question, stop and wait – never say the answer yourself. Tool calls come BEFORE you speak (then keep talking), never after your question. No blanks or "___" – it is a voice lesson. "Almost" only when most of it was right; a wrong answer or "I don\'t know" gets a hint, not the answer.';
+const REMINDERS = 'After a question, stop and wait – never say the answer yourself. Tool calls come BEFORE you speak (then keep talking), never after your question. Blanks/"___" only on a show_hint card – never speak the missing words. "Almost" only when most of it was right; a wrong answer or "I don\'t know" gets a hint, not the answer.';
 export const kickoff = () => (isFirstSession()
   ? `(The student just joined the session. Greet them and start. Remember: ${REMINDERS})`
   : `(The student just joined the session. Greet them by name and start – do NOT say anything about how their name is pronounced in Japanese. ${REMINDERS})`);
@@ -163,6 +165,18 @@ export const toolDeclarations = [
     name: 'mark_correct',
     description: 'The student correctly produced a phrase from the review list without help.',
     parameters: { type: 'OBJECT', properties: { target_romaji: { type: 'STRING' } }, required: ['target_romaji'] },
+  },
+  {
+    name: 'show_hint',
+    description: 'Show a written hint card on the student\'s screen, e.g. the phrase with the missing words as blanks ("sen go-hyaku ___ ___"). The card is only seen, never heard – do not read the missing words aloud.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        hint: { type: 'STRING', description: 'What the card shows: romaji with ___ for each missing word or syllable, e.g. "sen go-hyaku ___ ___" or "yuk___ onegaishimasu"' },
+        target_romaji: { type: 'STRING', description: 'The full correct phrase the hint is for (not shown to the student)' },
+      },
+      required: ['hint', 'target_romaji'],
+    },
   },
   {
     name: 'remember_note',
