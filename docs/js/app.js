@@ -677,7 +677,7 @@ function handle(m) {
     case 'tool': {
       yukiBusy ||= Date.now();
       const a = m.args;
-      logEvent('Tool', `${m.name} ${JSON.stringify(a)}`);
+      logEvent('Tool', `${m.name} ${JSON.stringify(a)}${m.scheduling === 'SILENT' ? ' (stumm – sie hatte schon gefragt)' : ' (sie redet danach weiter)'}`);
       // A tool call can come before any spoken reply – it belongs to the student's last utterance.
       if (bubble.you) { finishYou(bubble.you); bubble.you = null; }
       if (m.name === 'log_mistake') {

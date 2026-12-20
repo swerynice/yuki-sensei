@@ -14,6 +14,7 @@ export class LiveTutor {
     this.reconnecting = false;
     this.sources = [];
     this.playHead = 0;
+    this.spoken = ''; // what Yuki has said so far in the current turn
   }
 
   config() {
@@ -98,15 +99,21 @@ export class LiveTutor {
     const sc = msg.serverContent;
     for (const part of sc?.modelTurn?.parts || []) if (part.inlineData?.data) this.play(part.inlineData.data);
     if (sc?.inputTranscription?.text) this.emit({ type: 'you', text: sc.inputTranscription.text });
-    if (sc?.outputTranscription?.text) this.emit({ type: 'tutor', text: sc.outputTranscription.text });
-    if (sc?.interrupted) { this.stopPlayback(); this.emit({ type: 'interrupted' }); }
-    if (sc?.turnComplete) this.emit({ type: 'turn_complete' });
+    if (sc?.outputTranscription?.text) {
+      this.spoken += sc.outputTranscription.text;
+      this.emit({ type: 'tutor', text: sc.outputTranscription.text });
+    }
+    if (sc?.interrupted) { this.spoken = ''; this.stopPlayback(); this.emit({ type: 'interrupted' }); }
+    if (sc?.turnComplete) { this.spoken = ''; this.emit({ type: 'turn_complete' }); }
     if (msg.toolCall?.functionCalls?.length) {
+      // Has she already ended this turn with a question? Then the result only goes into her context (SILENT):
+      // the default WHEN_IDLE would start a NEW turn and she would answer her own question.
+      // Otherwise (tool call before she said anything, or after "Nice job.") she is waiting for the result
+      // to go on talking. SILENT left her mute until the student said "okay" – so let her continue.
+      const scheduling = /[?？][\s"'”’)]*$/.test(this.spoken.trim()) ? 'SILENT' : 'WHEN_IDLE';
       const responses = msg.toolCall.functionCalls.map((fc) => {
-        this.emit({ type: 'tool', name: fc.name, args: fc.args || {} });
-        // SILENT: the result only goes into her context. The default (WHEN_IDLE) starts a NEW turn once she
-        // is quiet – after "How do you say …?" + mark_correct she then answered her own question.
-        return { id: fc.id, name: fc.name, scheduling: 'SILENT', response: { ok: true } };
+        this.emit({ type: 'tool', name: fc.name, args: fc.args || {}, scheduling });
+        return { id: fc.id, name: fc.name, scheduling, response: { ok: true } };
       });
       this.session?.sendToolResponse({ functionResponses: responses });
     }
