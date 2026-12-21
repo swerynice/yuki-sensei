@@ -4,7 +4,7 @@ import * as P from './progress.js';
 import { LiveTutor } from './live.js';
 import { buildRecap, openHtml } from './recap.js';
 import { VOICES } from './config.js';
-import { interpret, soundKey, similarity, candidates, saysExactly, givesAnswerAway } from './hearing.js';
+import { interpret, soundKey, similarity, candidates, saysExactly, givesAnswerAway, containsPhrase } from './hearing.js';
 import { soundsHint, sounds } from './pronounce.js';
 import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
 import { logEvent, logText, resetLog } from './debuglog.js';
@@ -473,6 +473,7 @@ function maybeCorrectYuki(c) {
     m.nodes.forEach((n) => n.remove());
   }
   if (c.el?.isConnected) { setYouText(c.el, c.phrase, `Speech-Check: genau die Phrase gehört (${c.source})`); c.el.classList.add('snapped'); }
+  uncoverWhere((p) => samePhrase(p, c.phrase));
   addMsg('correct', `🎌 ${c.source === 'ear' ? 'Japanisch-Ohr' : 'Spracherkennung'}: „${c.phrase}“ war richtig!`);
   // Only while it is still about the latest answer – once the student is on the next question, an old
   // "that was right" makes Yuki talk about a phrase from turns ago.
@@ -505,6 +506,29 @@ function guardGiveaway() {
   el.textContent = text.slice(0, idx + 1);
   logEvent('Schnitt', `Yuki wollte nach ihrer Frage die Lösung sagen – abgeschnitten: „${text.slice(idx + 1).trim()}“`);
   addMsg('note', '✂️ Yuki wollte die Lösung vorsagen – hab ich abgeschnitten. Jetzt du!');
+}
+
+// Covered answers in mistake notes. Uncovered when the phrase is settled: the student says it right,
+// Yuki says it herself (hint step 3), she marks it correct, after 4 more of her replies – or on a tap.
+let covered = [];
+function coverAnswer(target, els) {
+  const item = { target: String(target || ''), els, replies: 0 };
+  covered.push(item);
+  for (const el of els) el.addEventListener('click', () => uncover(item));
+}
+function uncover(item) {
+  item.els.forEach((el) => el.classList.remove('spoiler'));
+  covered = covered.filter((x) => x !== item);
+}
+function uncoverWhere(test) {
+  for (const item of [...covered]) if (item.target.split(' / ').some(test)) uncover(item);
+}
+function afterTutorReply(tutorText, youText) {
+  for (const item of [...covered]) {
+    item.replies++;
+    const parts = item.target.split(' / ');
+    if (item.replies > 4 || parts.some((p) => containsPhrase(tutorText, p) || saysExactly(youText || '', p, sounds(p)))) uncover(item);
+  }
 }
 
 // Hint cards Yuki showed (show_hint). The next answer to that phrase was given WITH help, so a
@@ -637,6 +661,7 @@ async function start() {
   tellQueue = null;
   hints = [];
   drilling = null;
+  covered = [];
   log = {
     mistakes: [], corrects: [], finish: null, recapDone: false,
     reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
@@ -699,6 +724,7 @@ function handle(m) {
       armQuiet('tutor');
       settleHeld();
       if (bubble.tutor) { lastTutorText += ' ' + bubble.tutor.textContent; logEvent('Yuki', bubble.tutor.textContent.trim()); }
+      afterTutorReply(bubble.tutor?.textContent || '', check?.el ? `${check.el.textContent} ${check.el.dataset.raw || ''}` : '');
       finishYou(bubble.you);
       if (ending && Date.now() - ending.at > 1000) finishEnding();
       if (check && !check.done) {
@@ -738,12 +764,21 @@ function handle(m) {
         if (a.target_romaji) drilling = { target: a.target_romaji, at: Date.now() };
         log.mistakes.push(a);
         const undo = P.logMistake({ lessonId, ...a });
-        const note = addMsg('mistake', `📝 ${a.target_romaji} = ${a.english}${a.tip ? ' · ' + a.tip : ''}`);
+        // The answer stays covered while Yuki is still giving hints – otherwise the note spoils it.
+        const note = addMsg('mistake', '');
+        note.innerHTML = '📝 <span class="spoiler" title="Antippen zum Aufdecken"></span> = <span></span><span class="spoiler"></span>';
+        const [noteAns, noteEn, noteTip] = note.querySelectorAll('span');
+        noteAns.textContent = a.target_romaji;
+        noteEn.textContent = a.english;
+        noteTip.textContent = a.tip ? ' · ' + a.tip : '';
         const li = document.createElement('li');
-        li.innerHTML = '<b></b><span></span>';
-        li.querySelector('b').textContent = a.target_romaji;
-        li.querySelector('span').textContent = a.english + (a.tip ? ' · ' + a.tip : '');
+        li.innerHTML = '<b class="spoiler" title="Antippen zum Aufdecken"></b><span></span><span class="spoiler"></span>';
+        const [liAns, liEn, liTip] = li.children;
+        liAns.textContent = a.target_romaji;
+        liEn.textContent = a.english;
+        liTip.textContent = a.tip ? ' · ' + a.tip : '';
         $('#mistakes').append(li);
+        coverAnswer(a.target_romaji, [noteAns, noteTip, liAns, liTip]);
         if (check && !check.sent) {
           check.mistakes.push({ a, undo, nodes: [note, li] });
           maybeCorrectYuki(check);
@@ -783,6 +818,7 @@ function handle(m) {
           break;
         }
         if (drilling && samePhrase(drilling.target, a.target_romaji)) drilling = null;
+        uncoverWhere((p) => samePhrase(p, a.target_romaji));
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
         if (check && !check.done && a.target_romaji) {
@@ -807,6 +843,7 @@ function handle(m) {
 }
 
 async function writeRecap() {
+  [...covered].forEach(uncover); // session over – nothing left to guess
   if (!log || log.recapDone) return;
   // Every real session gets a sheet – also reviews and free talk, even if Yuki logged nothing.
   const minutes = (Date.now() - (started || Date.now())) / 60000;
