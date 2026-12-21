@@ -249,6 +249,54 @@ export function candidates(phrases, tutorText) {
 
 const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
+/** Does `text` contain something that sounds like `phrase` (sliding window over the sound key)? */
+export function containsPhrase(text, phrase, min = 0.75) {
+  const t = soundKey(text || ''), k = soundKey(phrase || '');
+  if (!t || k.length < 3) return false;
+  for (let len = Math.max(1, k.length - 2); len <= k.length + 2; len++) {
+    for (let i = 0; i + len <= t.length || i === 0; i++) if (similarity(k, t.slice(i, i + len)) >= min) return true;
+  }
+  return false;
+}
+
+// Yuki's recall questions: "How do you say …?", "What about … in Japanese?", "Wie sagt man …?"
+const RECALL = /how do you say|how would you say|in japanese|what about|what's the word|auf japanisch|wie sagt man|was heißt/i;
+
+/**
+ * Yuki asks a recall question and then says the answer herself in the same breath
+ * ("What about "how much is it?" in Japanese? Ikura desu ka?"). Returns the number (0-based) of the
+ * question mark after which she gives the answer away, or -1. Not a giveaway: a phrase she already said
+ * IN the question (listening game "obasan? obaasan?", "What does ikura desu ka mean?"), or English/German
+ * talk after the question ("Take your time.").
+ */
+export function givesAnswerAway(text, phrases) {
+  const marks = [...String(text || '').matchAll(/[?？]/g)].map((m) => m.index);
+  for (const [n, idx] of marks.entries()) {
+    if (/^\s*["”“'’]/.test(text.slice(idx + 1))) continue; // "how much is it?" – a quoted question, not hers
+    const question = text.slice(0, idx + 1);
+    const after = text.slice(idx + 1).trim();
+    if (!after) continue;
+    const first = after.split(/(?<=[.!?。！？])\s*/)[0];
+    const fresh = (p) => !containsPhrase(question, p, 0.8);
+    // a) the phrase her question asks for (by its meaning) shows up after the question
+    for (const c of candidates(phrases, question)) {
+      if (c.expected && fresh(c.text) && containsPhrase(after, c.text)) return n;
+    }
+    if (!RECALL.test(question.split(/(?<=[.!?])\s+/).pop())) continue;
+    // b) after a recall question, the next bit is Japanese script or as a whole a known phrase
+    if (JAPANESE.test(first)) return n;
+    if (looksLikePlainSentence(first)) continue;
+    for (const [jp] of phrases) {
+      for (const alt of jp.split(' / ')) {
+        if (alt.includes('___') || !fresh(alt)) continue;
+        const a = soundKey(alt), f = soundKey(first);
+        if (a.length >= 3 && f.length >= 3 && similarity(a, f) >= 0.75) return n;
+      }
+    }
+  }
+  return -1;
+}
+
 /**
  * Returns { text, snapped } – the expected phrase (romaji) if the recognised text sounds like it.
  * Otherwise Japanese script is turned into romaji when possible (the student doesn't read kana/kanji).

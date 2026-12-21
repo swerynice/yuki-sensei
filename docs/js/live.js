@@ -15,6 +15,8 @@ export class LiveTutor {
     this.sources = [];
     this.playHead = 0;
     this.spoken = ''; // what Yuki has said so far in the current turn
+    this.qMarks = []; // audio time at which each "?" of the current turn was reached
+    this.muted = false; // rest of this turn's audio is dropped (she was about to give the answer away)
   }
 
   config() {
@@ -97,14 +99,17 @@ export class LiveTutor {
 
   onMessage(msg) {
     const sc = msg.serverContent;
-    for (const part of sc?.modelTurn?.parts || []) if (part.inlineData?.data) this.play(part.inlineData.data);
+    for (const part of sc?.modelTurn?.parts || []) if (part.inlineData?.data && !this.muted) this.play(part.inlineData.data);
     if (sc?.inputTranscription?.text) this.emit({ type: 'you', text: sc.inputTranscription.text });
     if (sc?.outputTranscription?.text) {
-      this.spoken += sc.outputTranscription.text;
-      this.emit({ type: 'tutor', text: sc.outputTranscription.text });
+      const t = sc.outputTranscription.text;
+      // Where in the audio each "?" of this turn ends (≈ audio received so far) – for cutAfterQuestion.
+      for (const ch of t) if (ch === '?' || ch === '？') this.qMarks.push(this.playHead);
+      this.spoken += t;
+      this.emit({ type: 'tutor', text: t });
     }
-    if (sc?.interrupted) { this.spoken = ''; this.stopPlayback(); this.emit({ type: 'interrupted' }); }
-    if (sc?.turnComplete) { this.spoken = ''; this.emit({ type: 'turn_complete' }); }
+    if (sc?.interrupted) { this.newTurn(); this.stopPlayback(); this.emit({ type: 'interrupted' }); }
+    if (sc?.turnComplete) { this.newTurn(); this.emit({ type: 'turn_complete' }); }
     if (msg.toolCall?.functionCalls?.length) {
       // Has she already ended this turn with a question? Then the result only goes into her context (SILENT):
       // the default WHEN_IDLE would start a NEW turn and she would answer her own question.
@@ -137,9 +142,32 @@ export class LiveTutor {
     src.connect(this.playCtx.destination);
     this.playHead = Math.max(this.playHead, this.playCtx.currentTime + 0.03);
     src.start(this.playHead);
+    src.when = this.playHead;
     this.playHead += buf.duration;
     this.sources.push(src);
     src.onended = () => (this.sources = this.sources.filter((s) => s !== src));
+  }
+
+  newTurn() {
+    this.spoken = '';
+    this.qMarks = [];
+    this.muted = false;
+  }
+
+  /**
+   * She asked a question and is now saying the answer herself: silence everything after question
+   * number n (0-based) of this turn, and drop the rest of this turn's audio. The transcript runs a bit
+   * behind the audio, so the cut starts slightly before the mark (may clip the end of the question).
+   */
+  cutAfterQuestion(n) {
+    const mark = this.qMarks[n] ?? this.qMarks[this.qMarks.length - 1];
+    const from = (mark ?? this.playCtx.currentTime) - 0.3;
+    this.muted = true;
+    for (const s of this.sources) {
+      if (s.when >= from) { try { s.stop(); } catch {} }
+    }
+    this.sources = this.sources.filter((s) => s.when < from);
+    this.playHead = Math.max(this.playCtx.currentTime, Math.min(this.playHead, from));
   }
 
   /** Seconds of Yuki's audio still queued to play. */

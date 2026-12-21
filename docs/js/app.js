@@ -4,7 +4,7 @@ import * as P from './progress.js';
 import { LiveTutor } from './live.js';
 import { buildRecap, openHtml } from './recap.js';
 import { VOICES } from './config.js';
-import { interpret, soundKey, similarity, candidates, saysExactly } from './hearing.js';
+import { interpret, soundKey, similarity, candidates, saysExactly, givesAnswerAway } from './hearing.js';
 import { soundsHint, sounds } from './pronounce.js';
 import { JapaneseEar, earSupported, earEnabled, setEarEnabled } from './ear.js';
 import { logEvent, logText, resetLog } from './debuglog.js';
@@ -491,6 +491,22 @@ function soundsLike(text, phrase) {
   }
   return best >= 0.6;
 }
+// Yuki asks "How do you say …?" and says the answer herself in the same breath. Her audio runs ahead of
+// what has been played, so the answer is cut before the student hears it, and hidden on screen.
+function guardGiveaway() {
+  const el = bubble.tutor;
+  if (!el || el.dataset.cut) return;
+  const text = el.textContent;
+  const n = givesAnswerAway(text, phrasePool());
+  if (n < 0) return;
+  const idx = [...text.matchAll(/[?？]/g)][n].index;
+  el.dataset.cut = '1';
+  tutor.cutAfterQuestion(n);
+  el.textContent = text.slice(0, idx + 1);
+  logEvent('Schnitt', `Yuki wollte nach ihrer Frage die Lösung sagen – abgeschnitten: „${text.slice(idx + 1).trim()}“`);
+  addMsg('note', '✂️ Yuki wollte die Lösung vorsagen – hab ich abgeschnitten. Jetzt du!');
+}
+
 // Hint cards Yuki showed (show_hint). The next answer to that phrase was given WITH help, so a
 // mark_correct for it doesn't count. A hint is used up by its first verdict, or goes stale after 90 s
 // (then the phrase was asked again as a fresh question).
@@ -669,7 +685,13 @@ function handle(m) {
       // A late transcript chunk right after Yuki's turn belongs to speech she already answered.
       armQuiet(Date.now() - lastTutorDone < 1500 ? 'tutor' : 'student');
       break;
-    case 'tutor': yukiBusy ||= Date.now(); appendStream('tutor', m.text); clearQuiet(); break;
+    case 'tutor':
+      yukiBusy ||= Date.now();
+      clearQuiet();
+      if (bubble.tutor?.dataset.cut) break; // rest of a reply that was cut after her question
+      appendStream('tutor', m.text);
+      guardGiveaway();
+      break;
     case 'interrupted': bubble.tutor = null; break;
     case 'turn_complete':
       yukiBusy = 0;
