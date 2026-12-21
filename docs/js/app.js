@@ -699,6 +699,14 @@ function handle(m) {
       // A tool call can come before any spoken reply – it belongs to the student's last utterance.
       if (bubble.you) { finishYou(bubble.you); bubble.you = null; }
       if (m.name === 'log_mistake') {
+        // She logs a mistake for EXACTLY what the student just said → she misheard, whatever she asked.
+        if (check && !check.phrase && !check.done && check.el && a.target_romaji) {
+          const heard = [check.el.dataset.raw, ...(ear ? ear.since(check.from) : []).flatMap((x) => x.alts)];
+          for (const p of String(a.target_romaji).split(' / ')) {
+            const src = heard.find((h) => saysExactly(h, p, sounds(p)));
+            if (src) { check.phrase = p; check.source = src === check.el.dataset.raw ? 'transcript' : 'ear'; break; }
+          }
+        }
         // Already confirmed by the Japanese ear for this utterance → don't record it at all.
         if (check && check.phrase && !check.done && samePhrase(a.target_romaji, check.phrase)) {
           check.mistakes.push({ a, undo: () => {}, nodes: [] });
