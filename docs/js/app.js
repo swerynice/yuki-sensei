@@ -430,9 +430,12 @@ function applyHearing(el, from, c, opts = {}) {
   // Exactly the expected phrase (ear or Gemini transcript, not just "similar") = the student said it right,
   // whatever Yuki thinks → she gets corrected if she said "almost".
   if (!c.phrase) {
-    for (const cand of candidates(pool, youContext).filter((x) => x.expected)) {
-      const src = [raw, ...latest.flatMap((x) => x.alts)].find((h) => saysExactly(h, cand.text, sounds(cand.text)));
-      if (src) { c.phrase = cand.text; c.source = src === raw ? 'transcript' : 'ear'; break; }
+    // The phrase she is working on is also the one she just logged a mistake / showed a hint for: after
+    // "Almost! … ryokou ___ kimashita" her own words no longer name it in full.
+    const expected = [...candidates(pool, youContext).filter((x) => x.expected).map((x) => x.text), ...workingOn()];
+    for (const text of expected) {
+      const src = [raw, ...latest.flatMap((x) => x.alts)].find((h) => saysExactly(h, text, sounds(text)));
+      if (src) { c.phrase = text; c.source = src === raw ? 'transcript' : 'ear'; break; }
     }
     if (c.phrase) maybeCorrectYuki(c);
   }
@@ -453,7 +456,11 @@ function applyHearing(el, from, c, opts = {}) {
 
 // Yuki answered "not quite" / logged a mistake, but the Japanese ear clearly heard the right phrase →
 // undo the mistake and let her know, so the student doesn't have to say it 7 times.
-const NEGATIVE = /\b(not quite|almost|close|try again|one more time|once more|not exactly|careful|wrong|nicht ganz|fast richtig|beinahe|knapp|falsch|versuch|achte|eigentlich heißt)/i;
+const NEGATIVE = /\b(not quite|almost|close|try again|one more time|once more|not exactly|careful|wrong|nope|not it|not right|listen (closely|again|to)|let's try|nicht ganz|fast richtig|beinahe|knapp|falsch|versuch|achte|eigentlich heißt|nicht richtig|hör (nochmal|genau))/i;
+// The phrase Yuki is drilling right now, known from her own tool calls (log_mistake, show_hint).
+// Only the latest one, and only for 2 minutes – then she has moved on.
+let drilling = null;
+const workingOn = () => (drilling && Date.now() - drilling.at < 120000 ? String(drilling.target).split(' / ') : []);
 const samePhrase = (a, b) => similarity(soundKey(a), soundKey(b)) >= 0.7;
 function maybeCorrectYuki(c) {
   if (!c.phrase || c.sent || !c.done || !tutor) return;
@@ -613,6 +620,7 @@ async function start() {
   yukiBusy = 0;
   tellQueue = null;
   hints = [];
+  drilling = null;
   log = {
     mistakes: [], corrects: [], finish: null, recapDone: false,
     reviewed: mode === 'review' ? P.dueCards(40).map((c) => [c.target, c.english]) : [],
@@ -697,6 +705,7 @@ function handle(m) {
           break;
         }
         takeHint(a.target_romaji); // verdict on the hinted answer – the hint is used up
+        if (a.target_romaji) drilling = { target: a.target_romaji, at: Date.now() };
         log.mistakes.push(a);
         const undo = P.logMistake({ lessonId, ...a });
         const note = addMsg('mistake', `📝 ${a.target_romaji} = ${a.english}${a.tip ? ' · ' + a.tip : ''}`);
@@ -713,6 +722,7 @@ function handle(m) {
         const text = String(a.hint || '').trim();
         if (!text) break;
         hints.push({ target: a.target_romaji || text, at: Date.now() });
+        if (a.target_romaji) drilling = { target: a.target_romaji, at: Date.now() };
         const card = addMsg('hint', '');
         card.innerHTML = '<small>💡 Hinweis</small><b></b>';
         card.querySelector('b').textContent = text;
@@ -742,6 +752,7 @@ function handle(m) {
           addMsg('note', `💡 Mit Hinweis geschafft: „${a.target_romaji}“ zählt noch nicht als sitzt – kommt nochmal dran.`);
           break;
         }
+        if (drilling && samePhrase(drilling.target, a.target_romaji)) drilling = null;
         log.corrects.push(a.target_romaji);
         P.markCorrect(a);
         if (check && !check.done && a.target_romaji) {

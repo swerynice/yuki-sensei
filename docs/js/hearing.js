@@ -221,6 +221,24 @@ export function candidates(phrases, tutorText) {
       add(alt, mentioned || asked);
     }
   }
+  // A gap prompt ("ryokou ___ kimashita", "sen go-hyaku ___ ___") still names the phrase she's after:
+  // every phrase that fits around the blanks is expected.
+  // English words in front ("It's ryokou ___ …") are skipped by trying every start word.
+  for (const sentence of (tutorText || '').split(/[.!?:"“”„]+/)) {
+    if (!/_{2,}/.test(sentence)) continue;
+    const words = sentence.replace(/_{2,}/g, ' ___ ').trim().split(/[\s,]+/).filter(Boolean);
+    for (let i = 0; i < words.length && words[i] !== '___'; i++) {
+      const parts = words.slice(i).join(' ').split('___').map((x) => soundKey(x));
+      if (parts.join('').length < 3) continue;
+      const re = new RegExp('^' + parts.map(esc).join('.{1,12}') + '$');
+      for (const [jp] of phrases) for (const alt of jp.split(' / ')) if (!alt.includes('___') && re.test(soundKey(clean(alt)))) add(alt, true);
+    }
+    if (words[0] === '___') {
+      const parts = words.join(' ').split('___').map((x) => soundKey(x));
+      const re = new RegExp('^' + parts.map(esc).join('.{1,12}') + '$');
+      if (parts.join('').length >= 3) for (const [jp] of phrases) for (const alt of jp.split(' / ')) if (!alt.includes('___') && re.test(soundKey(clean(alt)))) add(alt, true);
+    }
+  }
   // Anything Yuki put in quotes that looks like romaji ("Hai, Doitsu kara kimashita").
   for (const m of (tutorText || '').matchAll(/["“„]([^"“”„]{2,60})["”“]/g)) {
     const q = clean(m[1]).replace(/[?!]$/, '');
